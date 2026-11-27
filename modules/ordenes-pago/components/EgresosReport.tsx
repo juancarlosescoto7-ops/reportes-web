@@ -21,6 +21,7 @@ import {
   LoaderCircle,
   FileText,
   Plus,
+  Printer,
   Save,
   Trash2,
   Upload,
@@ -58,6 +59,18 @@ import {
   notificarEgresoRegistrado,
 } from "@/shared/infrastructure/egresos-events";
 import type { BeneficiarioOption } from "@/modules/beneficiarios/services/beneficiarios.service";
+import { cargarMembreteReporteMensualPdf } from "@/modules/cuentas-por-pagar/services/membreteReporteMensual";
+import { construirEjecucionesOrden } from "@/modules/ordenes-pago/domain/resumen-renglones-orden";
+import EditorResumenRenglonesModal from "@/modules/ordenes-pago/components/EditorResumenRenglonesModal";
+import {
+  obtenerNivelesEstructuraPresupuesto,
+  type NivelUbicacionPresupuestaria,
+} from "@/modules/presupuesto/domain/contextualizador-presupuesto";
+import {
+  formatearLempiras,
+  type BaseDocumentoResumen,
+  type DocumentoResumenEditable,
+} from "@/modules/ordenes-pago/domain/documento-resumen-editable";
 
 import {
   obtenerResumenDocumentosFaltantesOrdenPago,
@@ -153,6 +166,7 @@ type ModoEgresos = "ordenes" | "presupuesto";
 
 type PresupuestoInfo = {
   codigo: string;
+  estructura: NivelUbicacionPresupuestaria[];
   actividadId: string;
   actividadNombre: string;
   obraId: string;
@@ -274,6 +288,7 @@ function construirIndicePresupuesto(rows: Record<string, unknown>[]) {
     );
     const info: PresupuestoInfo = {
       codigo,
+      estructura: obtenerNivelesEstructuraPresupuesto(row),
       actividadId,
       actividadNombre,
       obraId,
@@ -312,6 +327,127 @@ function construirIndicePresupuesto(rows: Record<string, unknown>[]) {
   return index;
 }
 
+function resolverPresupuestoEjecucion(
+  ejecucion: Orden["beneficiarios"][number]["ejecuciones"][number],
+  presupuestoPorCodigo: Map<string, PresupuestoInfo>
+) {
+  const codigo = limpiarTexto(ejecucion.codigo_presupuestario);
+  const actividadId = limpiarTexto(ejecucion.actividad_id);
+  const obraId = limpiarTexto(ejecucion.obra_id);
+  const presupuesto =
+    presupuestoPorCodigo.get(crearLlavePresupuesto(codigo, actividadId, obraId)) ??
+    presupuestoPorCodigo.get(crearLlavePresupuesto(codigo, actividadId)) ??
+    presupuestoPorCodigo.get(codigo);
+  const fallback: PresupuestoInfo = {
+    codigo,
+    // Sin fila de presupuesto, se conserva al menos la ubicación registrada en la ejecución.
+    estructura: [
+      { tipo: "proyecto", etiqueta: "Proyecto", codigo: limpiarTexto(ejecucion.proyecto_id) || null, nombre: null },
+      { tipo: "actividad", etiqueta: "Actividad", codigo: actividadId || null, nombre: null },
+      { tipo: "obra", etiqueta: "Obra", codigo: obraId || null, nombre: null },
+    ],
+    actividadId,
+    actividadNombre: "",
+    obraId,
+    obraNombre: "",
+    objeto: "",
+    descripcionObjeto: "",
+    nombre: codigo || "Codigo presupuestario sin identificar",
+    referencia: "Referencia presupuestaria sin identificar",
+  };
+
+  return { codigo, actividadId, obraId, info: presupuesto ?? fallback };
+}
+
+function construirBaseDocumentoResumen(
+  orden: Orden,
+  presupuestoPorCodigo: Map<string, PresupuestoInfo>
+): BaseDocumentoResumen {
+  const partidas = orden.beneficiarios.flatMap((beneficiario) =>
+    beneficiario.ejecuciones.map((ejecucion) => {
+      const { codigo, info } = resolverPresupuestoEjecucion(
+        ejecucion,
+        presupuestoPorCodigo
+      );
+      return {
+        codigoPresupuestario: codigo,
+        niveles: Object.fromEntries(
+          info.estructura
+            .filter((nivel) => nivel.tipo !== "renglon")
+            .map((nivel) => [nivel.tipo, { codigo: nivel.codigo, nombre: nivel.nombre }])
+        ),
+        objeto: info.objeto,
+        descripcionObjeto: info.descripcionObjeto,
+        monto: ejecucion.monto_ejecutado,
+      };
+    })
+  );
+
+  const beneficiarios = orden.beneficiarios.filter(
+    (beneficiario) => Math.abs(beneficiario.haber) > EPSILON
+  );
+  const noOrden = String(orden.no_orden);
+
+  return {
+    noOrden,
+    encabezado: "Resumen de ejecución presupuestaria",
+    titulo: `Orden de pago No. ${noOrden}`,
+    campos: [
+      { id: "fecha", etiqueta: "Fecha", valor: formatearFechaReporte(orden.fecha), destacado: false },
+      { id: "descripcion", etiqueta: "Descripción", valor: orden.descripcion, destacado: false },
+      {
+        id: "beneficiarios",
+        etiqueta: beneficiarios.length > 1 ? "Beneficiarios" : "Beneficiario",
+        valor: beneficiarios
+          .map((b) =>
+            [b.nombre, b.no_cheque ? `Cheque ${b.no_cheque}` : "", formatearLempiras(b.haber)]
+              .filter(Boolean)
+              .join("   ·   ")
+          )
+          .join("\n"),
+        destacado: false,
+      },
+      { id: "monto", etiqueta: "Monto del egreso", valor: formatearLempiras(orden.total_haber), destacado: true },
+    ],
+    ejecuciones: construirEjecucionesOrden(partidas),
+    montoEgreso: orden.total_haber,
+    firmante: "Juan Carlos Escoto",
+    cargo: "Jefe de Presupuesto",
+    pie: "Municipalidad de Talanga",
+    fechaEmision: formatearFechaReporte(obtenerFechaLocal()),
+  };
+}
+
+async function generarResumenRenglonesOrden(documento: DocumentoResumenEditable) {
+  // La ventana se abre antes de esperar para que el navegador no la bloquee.
+  const ventana = window.open("", "_blank");
+
+  try {
+    const [{ generarResumenRenglonesOrdenPdf }, membrete] = await Promise.all([
+      import("@/modules/ordenes-pago/domain/resumen-renglones-orden-pdf"),
+      cargarMembreteReporteMensualPdf(),
+    ]);
+    const bytes = await generarResumenRenglonesOrdenPdf(documento, membrete);
+    const url = URL.createObjectURL(
+      new Blob([bytes as BlobPart], { type: "application/pdf" })
+    );
+
+    if (ventana && !ventana.closed) {
+      ventana.location.href = url;
+    } else {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `resumen-renglones-orden-${documento.noOrden}.pdf`;
+      link.click();
+    }
+
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    ventana?.close();
+    throw error;
+  }
+}
+
 function construirFilasPresupuestoEgresos(
   ordenes: Orden[],
   presupuestoPorCodigo: Map<string, PresupuestoInfo>
@@ -319,27 +455,8 @@ function construirFilasPresupuestoEgresos(
   return ordenes.flatMap((orden) =>
     orden.beneficiarios.flatMap((beneficiario) =>
       beneficiario.ejecuciones.map((ejecucion, index) => {
-        const codigo = limpiarTexto(ejecucion.codigo_presupuestario);
-        const actividadId = limpiarTexto(ejecucion.actividad_id);
-        const obraId = limpiarTexto(ejecucion.obra_id);
-        const presupuesto =
-          presupuestoPorCodigo.get(
-            crearLlavePresupuesto(codigo, actividadId, obraId)
-          ) ??
-          presupuestoPorCodigo.get(crearLlavePresupuesto(codigo, actividadId)) ??
-          presupuestoPorCodigo.get(codigo);
-        const fallback: PresupuestoInfo = {
-          codigo,
-          actividadId,
-          actividadNombre: "",
-          obraId,
-          obraNombre: "",
-          objeto: "",
-          descripcionObjeto: "",
-          nombre: codigo || "Codigo presupuestario sin identificar",
-          referencia: "Referencia presupuestaria sin identificar",
-        };
-        const info = presupuesto ?? fallback;
+        const { codigo, actividadId, obraId, info } =
+          resolverPresupuestoEjecucion(ejecucion, presupuestoPorCodigo);
 
         return {
           id: `${orden.no_orden}-${beneficiario.id}-${ejecucion.id}-${index}`,
@@ -1694,6 +1811,11 @@ export default function OrdenesReport({
     Set<string>
   >(new Set());
   const [errorCuentaBancaria, setErrorCuentaBancaria] = useState("");
+  const [resumenRenglonesGenerando, setResumenRenglonesGenerando] = useState<
+    string | null
+  >(null);
+  const [errorResumenRenglones, setErrorResumenRenglones] = useState("");
+  const [ordenResumen, setOrdenResumen] = useState<Orden | null>(null);
   const contenidoRef = useRef<HTMLDivElement>(null);
   const cargaIdRef = useRef(0);
   const [gruposPresupuestoAbiertos, setGruposPresupuestoAbiertos] = useState<
@@ -1968,6 +2090,34 @@ export default function OrdenesReport({
     }
   }
 
+  function abrirOpcionesResumen(order: Orden) {
+    if (resumenRenglonesGenerando) return;
+    setErrorResumenRenglones("");
+    setOrdenResumen(order);
+  }
+
+  async function imprimirResumenRenglones(documento: DocumentoResumenEditable) {
+    const noOrden = documento.noOrden;
+    if (resumenRenglonesGenerando) return;
+
+    setResumenRenglonesGenerando(noOrden);
+    setErrorResumenRenglones("");
+
+    try {
+      await generarResumenRenglonesOrden(documento);
+      setOrdenResumen(null);
+    } catch (error) {
+      console.error("No se pudo generar el resumen de renglones:", error);
+      setErrorResumenRenglones(
+        `No se pudo generar el resumen de renglones de la orden ${noOrden}. ${
+          error instanceof Error ? error.message : ""
+        }`.trim()
+      );
+    } finally {
+      setResumenRenglonesGenerando(null);
+    }
+  }
+
   function abrirModalEjecucion(order: Orden) {
     setOrdenSeleccionada(order);
     setModalEjecucionOpen(true);
@@ -2012,6 +2162,14 @@ export default function OrdenesReport({
   const presupuestoPorCodigo = useMemo(() => {
     return construirIndicePresupuesto(presupuesto);
   }, [presupuesto]);
+
+  const baseResumen = useMemo(
+    () =>
+      ordenResumen
+        ? construirBaseDocumentoResumen(ordenResumen, presupuestoPorCodigo)
+        : null,
+    [ordenResumen, presupuestoPorCodigo]
+  );
 
   const comprasPorOrdenPago = useMemo(() => {
     return agruparOrdenesCompraPorOrdenPago(ordenesCompraPagadas);
@@ -2469,6 +2627,12 @@ export default function OrdenesReport({
               <button data-shortcut="382" type="button" onClick={() => setErrorCuentaBancaria("")} className="font-semibold underline">Cerrar</button>
             </div>
           )}
+          {errorResumenRenglones && (
+            <div role="alert" className="no-print flex items-center gap-3 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+              {errorResumenRenglones}
+              <button data-shortcut="415" type="button" onClick={() => setErrorResumenRenglones("")} className="font-semibold underline">Cerrar</button>
+            </div>
+          )}
         </header>
 
         {/* CONTENT */}
@@ -2575,6 +2739,11 @@ export default function OrdenesReport({
                             </div>
 
                             <div className="flex shrink-0 items-start gap-2">
+                              <BotonResumenRenglones
+                                order={order}
+                                generando={resumenRenglonesGenerando}
+                                onImprimir={abrirOpcionesResumen}
+                              />
                               <button data-shortcut="171"
                                 type="button"
                                 onClick={(e) => {
@@ -2843,16 +3012,23 @@ export default function OrdenesReport({
                             </td>
 
                             <td className="px-3 py-2 align-top font-semibold tabular-nums text-slate-950">
-                              <OrdenPagoDetalleCopiable
-                                order={order}
-                                compras={
-                                  comprasPorOrdenPago.get(
-                                    Number(order.no_orden)
-                                  ) ?? []
-                                }
-                                estadoCopia={estadoCopiaDato}
-                                onCopiarDato={copiarDato}
-                              />
+                              <div className="flex items-start justify-between gap-2">
+                                <OrdenPagoDetalleCopiable
+                                  order={order}
+                                  compras={
+                                    comprasPorOrdenPago.get(
+                                      Number(order.no_orden)
+                                    ) ?? []
+                                  }
+                                  estadoCopia={estadoCopiaDato}
+                                  onCopiarDato={copiarDato}
+                                />
+                                <BotonResumenRenglones
+                                  order={order}
+                                  generando={resumenRenglonesGenerando}
+                                  onImprimir={abrirOpcionesResumen}
+                                />
+                              </div>
                             </td>
 
                             <td className="px-3 py-2 align-top tabular-nums text-slate-600">
@@ -2965,6 +3141,16 @@ export default function OrdenesReport({
           onSeleccionarPdf={exportarPDF}
           onCopiarExcel={copiarParaExcel}
         />
+
+        {baseResumen && (
+          <EditorResumenRenglonesModal
+            base={baseResumen}
+            generando={resumenRenglonesGenerando !== null}
+            error={errorResumenRenglones}
+            onCerrar={() => setOrdenResumen(null)}
+            onGenerar={imprimirResumenRenglones}
+          />
+        )}
 
         <EjecutarOrdenPagoModal
           open={modalEjecucionOpen}
@@ -4386,6 +4572,39 @@ function PresupuestoEgresosTable({
         </tr>
       </tfoot>
     </table>
+  );
+}
+
+function BotonResumenRenglones({
+  order,
+  generando,
+  onImprimir,
+}: {
+  order: Orden;
+  generando: string | null;
+  onImprimir: (order: Orden) => void | Promise<void>;
+}) {
+  const esta = generando === String(order.no_orden);
+
+  return (
+    <button data-shortcut="416"
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        void onImprimir(order);
+      }}
+      onMouseDown={(event) => event.stopPropagation()}
+      disabled={generando !== null}
+      className="no-print inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-wait disabled:opacity-60"
+      title="Imprimir resumen de renglones ejecutados según la estructura presupuestaria"
+      aria-label={`Imprimir resumen de renglones ejecutados de la orden ${order.no_orden}`}
+    >
+      {esta ? (
+        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <Printer className="h-3.5 w-3.5" />
+      )}
+    </button>
   );
 }
 

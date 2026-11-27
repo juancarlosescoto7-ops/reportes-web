@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { Download, FileText, LoaderCircle, X } from "lucide-react";
 
+import type { TipoDocumentoProyecto } from "@/modules/proyectos/domain/ordenInicioProyectoPdf";
+
 type ContextoOrdenInicio = {
   idProyecto: number;
   codigoProyecto: string;
@@ -12,8 +14,35 @@ type ContextoOrdenInicio = {
 
 type Props = {
   open: boolean;
+  /** Documento a generar; por defecto la orden de inicio. */
+  tipo?: TipoDocumentoProyecto;
   contexto: ContextoOrdenInicio | null;
   onClose: () => void;
+};
+
+type ConfiguracionDocumento = {
+  titulo: string;
+  referencia: string;
+  etiquetaFecha: string;
+  endpoint: string;
+  archivoRespaldo: string;
+};
+
+const DOCUMENTOS: Record<TipoDocumentoProyecto, ConfiguracionDocumento> = {
+  "orden-inicio": {
+    titulo: "Orden de inicio",
+    referencia: "la orden de inicio",
+    etiquetaFecha: "Fecha oficial de inicio",
+    endpoint: "/api/proyectos/orden-inicio",
+    archivoRespaldo: "orden-de-inicio",
+  },
+  "acta-entrega": {
+    titulo: "Acta de entrega",
+    referencia: "el acta de entrega",
+    etiquetaFecha: "Fecha oficial de entrega",
+    endpoint: "/api/proyectos/acta-entrega",
+    archivoRespaldo: "acta-de-entrega",
+  },
 };
 
 type Campos = {
@@ -31,6 +60,7 @@ const MUNICIPIO = "Talanga";
 
 export default function GeneradorOrdenInicioProyecto({
   open,
+  tipo = "orden-inicio",
   contexto,
   onClose,
 }: Props) {
@@ -38,7 +68,8 @@ export default function GeneradorOrdenInicioProyecto({
 
   return (
     <GeneradorOrdenInicioContenido
-      key={`${contexto.idProyecto}-${contexto.montoVigente}`}
+      key={`${tipo}-${contexto.idProyecto}-${contexto.montoVigente}`}
+      documento={DOCUMENTOS[tipo]}
       contexto={contexto}
       onClose={onClose}
     />
@@ -46,9 +77,11 @@ export default function GeneradorOrdenInicioProyecto({
 }
 
 function GeneradorOrdenInicioContenido({
+  documento,
   contexto,
   onClose,
 }: {
+  documento: ConfiguracionDocumento;
   contexto: ContextoOrdenInicio;
   onClose: () => void;
 }) {
@@ -92,7 +125,7 @@ function GeneradorOrdenInicioContenido({
 
     try {
       setGenerando(true);
-      const response = await fetch("/api/proyectos/orden-inicio", {
+      const response = await fetch(documento.endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -119,7 +152,7 @@ function GeneradorOrdenInicioContenido({
           error?: string;
         } | null;
         throw new Error(
-          payload?.error || "No se pudo generar la orden de inicio."
+          payload?.error || `No se pudo generar ${documento.referencia}.`
         );
       }
 
@@ -131,7 +164,8 @@ function GeneradorOrdenInicioContenido({
 
       enlace.href = url;
       enlace.download =
-        nombreServidor || `orden-de-inicio-${contexto.idProyecto}.pdf`;
+        nombreServidor ||
+        `${documento.archivoRespaldo}-${contexto.idProyecto}.pdf`;
       document.body.appendChild(enlace);
       enlace.click();
       enlace.remove();
@@ -140,7 +174,7 @@ function GeneradorOrdenInicioContenido({
       setError(
         cause instanceof Error
           ? cause.message
-          : "No se pudo generar la orden de inicio."
+          : `No se pudo generar ${documento.referencia}.`
       );
     } finally {
       setGenerando(false);
@@ -160,7 +194,7 @@ function GeneradorOrdenInicioContenido({
             </div>
             <h2 className="mt-1 flex items-center gap-2 text-[17px] font-semibold text-slate-950">
               <FileText className="h-4 w-4 text-[#005f48]" aria-hidden="true" />
-              Orden de inicio
+              {documento.titulo}
             </h2>
             <p className="mt-1 truncate text-[12px] text-slate-500">
               {contexto.proyecto}
@@ -221,7 +255,7 @@ function GeneradorOrdenInicioContenido({
                   required
                 />
                 <CampoTexto
-                  label="Fecha oficial de inicio"
+                  label={documento.etiquetaFecha}
                   type="date"
                   value={campos.fecha}
                   onChange={(value) => actualizarCampo("fecha", value)}

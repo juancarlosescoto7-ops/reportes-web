@@ -623,3 +623,24 @@ html {
   cursor: crosshair !important;
   background-color: rgb(16 185 129 / 12%) !important;
 }
+
+/* Resalta brevemente un monto del presupuesto que acaba de cambiar. */
+@keyframes destello-monto {
+  0%, 25% {
+    background-color: rgb(209 250 229);
+    color: rgb(4 120 87);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.destello-monto {
+  animation: destello-monto 1.4s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .destello-monto {
+    animation: none;
+  }
+}

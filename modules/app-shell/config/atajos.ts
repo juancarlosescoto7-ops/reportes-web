@@ -1,10 +1,11 @@
 export const ATAJOS_NAVEGACION: Record<string, string> = {
   "editor-datos": "dat",
   inicio: "ini", pendientes: "pen", egresos: "egr", presupuesto: "pre",
+  "borrador-presupuesto": "bpre",
   compromisos: "cxp", proyectos: "pro", ingresos: "ing", arqueos: "arq",
   "ordenes-pago-documentos": "ordpag",
   "conversor-saft-sami": "con", auditoria: "aud", "oficina-mujer": "ofm",
-  "informes-auditoria": "iaud",
+  "informes-auditoria": "iaud", "proyectos-construccion": "obr",
   "nuevo-egreso": "negr", "nueva-cxp": "ncxp", "nuevo-proyecto": "npro",
   "nuevo-beneficiario": "nben", "nuevo-arqueo": "narq", "cargar-pdf-orden": "carpdf",
 };

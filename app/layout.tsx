@@ -23,6 +23,22 @@ export default function RootLayout({
 
   const esLogin = pathname === "/login";
 
+  // El borrador del presupuesto ocupa toda la ventana; solo conserva los comandos de teclado.
+  if (pathname === "/reportes/borrador-presupuesto") {
+    return (
+      <html lang="es">
+        <body
+          className={`${inter.className} h-screen overflow-hidden text-slate-900 antialiased selection:bg-emerald-200/70`}
+        >
+          {children}
+          <div className="fixed bottom-5 right-5 z-40 opacity-40 transition-opacity hover:opacity-100 focus-within:opacity-100">
+            <ComandosTeclado />
+          </div>
+        </body>
+      </html>
+    );
+  }
+
   if (esLogin || pathname === "/presentacion") {
     return (
       <html lang="es">

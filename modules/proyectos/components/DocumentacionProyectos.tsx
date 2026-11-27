@@ -17,7 +17,11 @@ import {
   calcularResumenPresupuestoProyecto,
   obtenerCodigosPresupuestariosProyecto,
 } from "@/modules/proyectos/domain/resumenPresupuestoProyecto";
-import { esRequisitoOrdenInicio } from "@/modules/proyectos/domain/proyectos";
+import {
+  esRequisitoActaEntrega,
+  esRequisitoOrdenInicio,
+} from "@/modules/proyectos/domain/proyectos";
+import type { TipoDocumentoProyecto } from "@/modules/proyectos/domain/ordenInicioProyectoPdf";
 
 import CrearProyectoModal from "@/modules/proyectos/components/CrearProyectoModal";
 import GeneradorOrdenInicioProyecto from "@/modules/proyectos/components/GeneradorOrdenInicioProyecto";
@@ -45,8 +49,8 @@ export default function DocumentacionProyectos({
   const [busquedaProyecto, setBusquedaProyecto] = useState("");
   const [buscadorProyectosOpen, setBuscadorProyectosOpen] = useState(false);
   const [creadorProyectoAbierto, setCreadorProyectoAbierto] = useState(false);
-  const [generadorOrdenInicioAbierto, setGeneradorOrdenInicioAbierto] =
-    useState(false);
+  const [generadorDocumento, setGeneradorDocumento] =
+    useState<TipoDocumentoProyecto | null>(null);
   const [estadoProyecto, setEstadoProyecto] = useState<string | null>(null);
   const [generandoPdf, setGenerandoPdf] = useState(false);
   const [estadoPdf, setEstadoPdf] = useState<{
@@ -412,7 +416,7 @@ export default function DocumentacionProyectos({
       <div className="glass-panel relative z-40 flex min-h-14 items-center px-3 py-2 md:col-span-3">
         <GroupedHoverToolbar align="left" groups={[
           { id: "filtros", label: "Filtros", active: Boolean(busquedaProyecto), content: <input value={busquedaProyecto} onChange={(event) => setBusquedaProyecto(event.target.value)} placeholder="Buscar proyecto" className="h-10 w-full rounded-lg border px-3 text-sm" /> },
-          { id: "operaciones", label: "Operaciones", content: <div className="grid gap-2 sm:grid-cols-2"><button data-shortcut="281" type="button" onClick={() => { setEstadoProyecto(null); setCreadorProyectoAbierto(true); }} className="h-10 rounded-lg bg-[#003331] px-4 text-xs font-semibold text-white">Nuevo proyecto</button><button data-shortcut="282" type="button" onClick={generarExpedientePdf} disabled={!proyectoSeleccionado || totalArchivosExpediente === 0} className="h-10 rounded-lg border bg-white px-4 text-xs font-semibold disabled:opacity-40">Generar expediente PDF</button></div> },
+          { id: "operaciones", label: "Operaciones", content: <div className="grid gap-2 sm:grid-cols-2"><button data-shortcut="281" type="button" onClick={() => { setEstadoProyecto(null); setCreadorProyectoAbierto(true); }} className="h-10 rounded-lg bg-[#003331] px-4 text-xs font-semibold text-white">Nuevo proyecto</button><button data-shortcut="282" type="button" onClick={generarExpedientePdf} disabled={!proyectoSeleccionado || totalArchivosExpediente === 0} className="h-10 rounded-lg border bg-white px-4 text-xs font-semibold disabled:opacity-40">Generar expediente PDF</button><button data-shortcut="414" type="button" onClick={() => setGeneradorDocumento("acta-entrega")} disabled={!proyectoSeleccionado || !proyectoActual} className="h-10 rounded-lg border bg-white px-4 text-xs font-semibold disabled:opacity-40">Generar acta de entrega</button></div> },
           { id: "vista", label: "Vista", content: <button data-shortcut="283" type="button" onClick={() => setExpandido((actual) => !actual)} className="h-10 w-full rounded-lg border bg-white text-xs font-semibold">{expandido ? "Vista normal" : "Ampliar expediente"}</button> },
         ]} />
       </div>
@@ -673,10 +677,13 @@ export default function DocumentacionProyectos({
                     onAbrir={abrir}
                     onActualizado={cargarDatos}
                     onCrearDocumento={
-                      !d.url_documento &&
-                      esRequisitoOrdenInicio(d.nombre_requisito)
-                        ? () => setGeneradorOrdenInicioAbierto(true)
-                        : undefined
+                      d.url_documento
+                        ? undefined
+                        : esRequisitoOrdenInicio(d.nombre_requisito)
+                          ? () => setGeneradorDocumento("orden-inicio")
+                          : esRequisitoActaEntrega(d.nombre_requisito)
+                            ? () => setGeneradorDocumento("acta-entrega")
+                            : undefined
                     }
                     etiquetaCrearDocumento="Crear PDF"
                   />
@@ -845,7 +852,8 @@ export default function DocumentacionProyectos({
     />
 
     <GeneradorOrdenInicioProyecto
-      open={generadorOrdenInicioAbierto}
+      open={generadorDocumento !== null}
+      tipo={generadorDocumento ?? undefined}
       contexto={
         proyectoActual && proyectoSeleccionado
           ? {
@@ -856,7 +864,7 @@ export default function DocumentacionProyectos({
             }
           : null
       }
-      onClose={() => setGeneradorOrdenInicioAbierto(false)}
+      onClose={() => setGeneradorDocumento(null)}
     />
     </>
   );

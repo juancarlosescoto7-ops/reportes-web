@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  esRequisitoActaEntrega,
   esRequisitoOrdenInicio,
   normalizarIdProyecto,
   normalizarObrasPresupuesto,
@@ -53,4 +54,10 @@ test("reconoce el id devuelto por el RPC y la orden de inicio", () => {
   assert.equal(esRequisitoOrdenInicio("ORDEN DE INICIO"), true);
   assert.equal(esRequisitoOrdenInicio("Orden de inicio del proyecto"), true);
   assert.equal(esRequisitoOrdenInicio("Contrato"), false);
+});
+
+test("reconoce el requisito de acta de entrega", () => {
+  assert.equal(esRequisitoActaEntrega("ACTA DE ENTREGA"), true);
+  assert.equal(esRequisitoActaEntrega("Acta de recepción final"), true);
+  assert.equal(esRequisitoActaEntrega("Orden de inicio"), false);
 });

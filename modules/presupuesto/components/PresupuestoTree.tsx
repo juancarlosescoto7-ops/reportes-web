@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { formatMoney, formatCompactMoney, formatPercent, sortBudgetNodes, getFinancials, getPorcentajeDisponible, isEmergencyNode, getDisponibleStyle, type BudgetNodeData } from "@/modules/presupuesto/domain/arbol-presupuesto";
+import { buildTreeOpenState, getNodePathKey } from "@/modules/presupuesto/domain/treeExpansion";
 import { type NivelPresupuesto } from "@/modules/presupuesto/services/gestionPresupuesto";
 import { actualizarContextoCodigoPresupuesto } from "@/modules/presupuesto/services/presupuesto";
 
@@ -14,32 +16,8 @@ const LEVEL_BG = [
   "bg-[#d6ece4] hover:bg-[#cee7de]",
 ];
 
-const FINANCIAL_PANEL_WIDTH = "min-w-[640px]";
+const FINANCIAL_PANEL_WIDTH = "min-w-[420px]";
 const KPI_CARD_WIDTH = "w-[118px]";
-
-type BudgetNodeData = {
-  id: string;
-  name: string;
-  level: string;
-  meta?: {
-    codigo_presupuestario?: string | null;
-    programa_id?: string | number | null;
-    sub_programa_id?: string | number | null;
-    proyecto_id?: string | number | null;
-    actividad_id?: string | number | null;
-    obra_id?: string | number | null;
-    contexto_cxp?: string | null;
-  };
-  kpis?: {
-    vigente?: number;
-    ejecutado?: number;
-    comprometido?: number;
-  };
-  children?: Map<string, BudgetNodeData>;
-  expandedBySearch?: boolean;
-  matchedBySearch?: boolean;
-  expandedByEmergency?: boolean;
-};
 
 type TreeLevel =
   | "programa"
@@ -114,31 +92,6 @@ const EXPORT_HEADERS = [
   "Disponible %",
 ];
 
-function formatMoney(value: number) {
-  return Number(value ?? 0).toLocaleString("es-HN", {
-    style: "currency",
-    currency: "HNL",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
-function formatCompactMoney(value: number) {
-  return `L ${Number(value ?? 0).toLocaleString("es-HN", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  })}`;
-}
-
-function formatPercent(value: number | null) {
-  if (value === null) return "N/D";
-
-  return `${value.toLocaleString("es-HN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}%`;
-}
-
 function getDepthBackground(depth: number) {
   return LEVEL_BG[Math.min(depth, LEVEL_BG.length - 1)];
 }
@@ -159,19 +112,6 @@ function getNivelLabel(depth: number) {
   return depth === 0 ? "Nivel raíz" : `Nivel ${depth + 1}`;
 }
 
-function getNodeSortKey(node: BudgetNodeData) {
-  return String(node.meta?.codigo_presupuestario ?? node.id ?? node.name ?? "");
-}
-
-function sortBudgetNodes(nodes: BudgetNodeData[]) {
-  return [...nodes].sort((a, b) =>
-    getNodeSortKey(a).localeCompare(getNodeSortKey(b), "es-HN", {
-      numeric: true,
-      sensitivity: "base",
-    })
-  );
-}
-
 function sanitizeCell(value: unknown) {
   return String(value ?? "")
     .replace(/\t/g, " ")
@@ -181,11 +121,6 @@ function sanitizeCell(value: unknown) {
 
 function formatNumberForExcel(value: number) {
   return Number.isFinite(value) ? String(value) : "0";
-}
-
-function getNodePathKey(node: BudgetNodeData, parentPathKey = "") {
-  const part = `${node.level}:${node.id}`;
-  return parentPathKey ? `${parentPathKey}/${part}` : part;
 }
 
 function buildContextCoverageMap(tree: Map<string, BudgetNodeData>) {
@@ -317,45 +252,10 @@ async function copyTextToClipboard(text: string) {
   textarea.select();
 
   try {
-    document.execCommand("copy");
+    if (!document.execCommand("copy")) throw new Error("No se pudo copiar el árbol.");
   } finally {
     document.body.removeChild(textarea);
   }
-}
-
-function getFinancials(node: BudgetNodeData) {
-  const vigente = Number(node.kpis?.vigente ?? 0);
-  const ejecutado = Number(node.kpis?.ejecutado ?? 0);
-  const comprometido = Number(node.kpis?.comprometido ?? 0);
-  const saldo = vigente - ejecutado - comprometido;
-
-  return {
-    vigente,
-    ejecutado,
-    comprometido,
-    saldo,
-  };
-}
-
-function getPorcentajeDisponible({
-  saldo,
-  vigente,
-}: {
-  saldo: number;
-  vigente: number;
-}) {
-  if (!vigente || vigente <= 0) return null;
-
-  return (saldo / vigente) * 100;
-}
-
-function isEmergencyNode(node: BudgetNodeData) {
-  const { saldo } = getFinancials(node);
-  const isCodigo = node.level === "codigo";
-
-  if (!isCodigo) return false;
-
-  return saldo < 0;
 }
 
 function filterEmergencyTree(tree: Map<string, BudgetNodeData>) {
@@ -405,59 +305,6 @@ function countExpandableNodes(tree: Map<string, BudgetNodeData>) {
   }
 
   return total;
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
-
-function mixColor(
-  colorA: [number, number, number],
-  colorB: [number, number, number],
-  weight: number
-) {
-  const w = clamp(weight, 0, 1);
-
-  const r = Math.round(colorA[0] + (colorB[0] - colorA[0]) * w);
-  const g = Math.round(colorA[1] + (colorB[1] - colorA[1]) * w);
-  const b = Math.round(colorA[2] + (colorB[2] - colorA[2]) * w);
-
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-function rgbToRgba(rgb: string, alpha: number) {
-  return rgb.replace("rgb", "rgba").replace(")", `, ${alpha})`);
-}
-
-function getDisponibleStyle(porcentaje: number | null): CSSProperties {
-  if (porcentaje === null) {
-    return {
-      backgroundColor: "rgba(148, 163, 184, 0.14)",
-      borderColor: "rgba(148, 163, 184, 0.45)",
-      color: "rgb(71, 85, 105)",
-    };
-  }
-
-  if (porcentaje < 0) {
-    return {
-      backgroundColor: "rgba(225, 29, 72, 0.14)",
-      borderColor: "rgba(225, 29, 72, 0.55)",
-      color: "rgb(159, 18, 57)",
-    };
-  }
-
-  const normalized = clamp(porcentaje, 0, 100) / 100;
-
-  const red: [number, number, number] = [225, 29, 72];
-  const green: [number, number, number] = [0, 190, 135];
-
-  const color = mixColor(red, green, normalized);
-
-  return {
-    backgroundColor: rgbToRgba(color, 0.14),
-    borderColor: rgbToRgba(color, 0.55),
-    color,
-  };
 }
 
 function BudgetNode({
@@ -556,10 +403,11 @@ function BudgetNode({
       {/* TARJETA MÓVIL */}
       <div data-shortcut="243"
         onClick={toggle}
+        aria-expanded={hasChildren ? visibleOpen : undefined}
         role={hasChildren ? "button" : undefined}
         tabIndex={hasChildren ? 0 : undefined}
         onKeyDown={(event) => {
-          if (!hasChildren) return;
+          if (!hasChildren || event.target !== event.currentTarget) return;
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             toggle();
@@ -708,10 +556,11 @@ function BudgetNode({
       {/* FILA DE ESCRITORIO */}
       <div data-shortcut="245"
         onClick={toggle}
+        aria-expanded={hasChildren ? visibleOpen : undefined}
         role={hasChildren ? "button" : undefined}
         tabIndex={hasChildren ? 0 : undefined}
         onKeyDown={(e) => {
-          if (!hasChildren) return;
+          if (!hasChildren || e.target !== e.currentTarget) return;
 
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -847,7 +696,7 @@ function BudgetNode({
               FINANCIAL_PANEL_WIDTH,
             ].join(" ")}
           >
-            <div className="flex flex-1 items-center justify-end gap-5 px-3 py-2">
+            <div className="grid flex-1 grid-cols-2 content-center justify-items-end gap-x-5 gap-y-1 px-3 py-2 2xl:flex 2xl:items-center 2xl:justify-end">
               <InlineMetric label="Vigente" value={formatMoney(vigente)} />
 
               <InlineMetric
@@ -916,8 +765,11 @@ export default function PresupuestoTree({
   onSolicitarModificacion,
   onSolicitarCreacion,
   onContextoActualizado,
+  toolsTarget = null,
 }: {
   tree: Map<string, BudgetNodeData>;
+  /** Contenedor de la columna lateral donde se muestran las herramientas en escritorio. */
+  toolsTarget?: HTMLElement | null;
   onSolicitarModificacion?: (solicitud: SolicitudModificacionPresupuesto) => void;
   onSolicitarCreacion?: (request: CreateRequest) => void;
   onContextoActualizado?: () => void | Promise<void>;
@@ -953,8 +805,18 @@ export default function PresupuestoTree({
   );
   function contraerTodo() {
     setExpandAll(false);
-    setOpenState({});
+    setOpenState(buildTreeOpenState(visibleTree, false));
     setTreeRenderVersion((version) => version + 1);
+  }
+
+  function expandirTodo() {
+    setOpenState({});
+    setExpandAll(true);
+  }
+
+  function salirDeExpansionTotal() {
+    setOpenState(buildTreeOpenState(visibleTree, true));
+    setExpandAll(false);
   }
 
   function handleToggleNode(pathKey: string, open: boolean) {
@@ -1008,10 +870,10 @@ export default function PresupuestoTree({
   return (
     <div className="flex h-auto touch-pan-y flex-col overflow-visible bg-slate-100/75 text-slate-800 backdrop-blur-xl xl:h-full xl:overflow-hidden xl:border xl:border-slate-300 xl:bg-white/65">
       {/* HEADER */}
-      <div className="operational-header shrink-0">
-        <div className="block min-h-[48px] xl:grid xl:grid-cols-[1fr_auto]">
+      <div className={`operational-header shrink-0 ${toolsTarget ? "xl:hidden" : ""}`}>
+        <div className="block min-h-[48px]">
           {/* ENCABEZADO COMPACTO MÓVIL */}
-          <div className="xl:hidden">
+          <div>
             <div className="flex min-h-12 items-center justify-between gap-3 px-3 py-1.5">
               <div className="min-w-0">
                 <div className="truncate text-[12px] font-semibold text-slate-950">
@@ -1046,7 +908,7 @@ export default function PresupuestoTree({
                   <button data-shortcut="249"
                     type="button"
                     onClick={() =>
-                      expandAll ? contraerTodo() : setExpandAll(true)
+                      expandAll ? contraerTodo() : expandirTodo()
                     }
                     disabled={expandableCount === 0}
                     className="min-h-10 rounded-lg border border-slate-300 bg-white px-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-700 disabled:opacity-50"
@@ -1071,7 +933,7 @@ export default function PresupuestoTree({
                 <button data-shortcut="251"
                   type="button"
                   onClick={() => setEmergencyMode((prev) => !prev)}
-                  disabled={emergencyCount === 0}
+                  disabled={!emergencyMode && emergencyCount === 0}
                   className={[
                     "mt-2 flex min-h-10 w-full items-center justify-between rounded-lg border px-3 text-[10px] font-bold uppercase tracking-[0.1em] disabled:opacity-50",
                     emergencyMode
@@ -1085,111 +947,100 @@ export default function PresupuestoTree({
               </div>
             )}
           </div>
-
-          {/* TÍTULO */}
-          <div className="hidden min-w-0 items-center px-3 py-2 xl:flex">
-            <div className="min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                Explorador presupuestario
-              </div>
-
-              <div className="mt-0.5">
-                <div className="text-[13px] font-semibold text-slate-950">
-                  Estructura programática
-                </div>
-
-                <div className="mt-2 grid grid-cols-2 gap-2 xl:mt-1 xl:flex xl:flex-wrap">
-                <button data-shortcut="252"
-                  type="button"
-                  onClick={() => onSolicitarCreacion?.({ nivel: "Programa" })}
-                  className="col-span-2 min-h-10 rounded-lg border border-emerald-700 bg-emerald-700 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-white transition active:bg-emerald-800 xl:col-span-1 xl:h-7 xl:min-h-0 xl:rounded-md xl:border-slate-300 xl:bg-white xl:px-2 xl:text-slate-700 xl:hover:border-[#00be87] xl:hover:text-[#006b55]"
-                >
-                  Crear estructura
-                </button>
-
-                <button data-shortcut="253"
-                  type="button"
-                  onClick={() =>
-                    expandAll ? contraerTodo() : setExpandAll(true)
-                  }
-                  disabled={expandableCount === 0}
-                  className={[
-                    "min-h-10 rounded-lg border px-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition disabled:cursor-not-allowed disabled:opacity-50 xl:h-7 xl:min-h-0 xl:rounded-md",
-                    expandAll
-                      ? "border-[#008b70] bg-[#008b70] text-white hover:bg-[#00715d]"
-                      : "border-slate-300 bg-white text-slate-700 hover:border-[#00be87] hover:text-[#006b55]",
-                  ].join(" ")}
-                >
-                  {expandAll ? "Contraer todo" : "Expandir todo"}
-                </button>
-
-                <button data-shortcut="254"
-                  type="button"
-                  onClick={copiarArbol}
-                  disabled={nodes.length === 0}
-                  className={[
-                    "min-h-10 rounded-lg border px-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition disabled:cursor-not-allowed disabled:opacity-50 xl:h-7 xl:min-h-0 xl:rounded-md",
-                    copyStatus === "copied"
-                      ? "border-[#008b70] bg-[#008b70] text-white"
-                      : copyStatus === "error"
-                      ? "border-rose-300 bg-rose-50 text-rose-700"
-                      : "border-slate-300 bg-white text-slate-700 hover:border-[#00be87] hover:text-[#006b55]",
-                  ].join(" ")}
-                  title="Copiar estructura tabulada para pegar en Excel"
-                >
-                  {copyStatus === "copied"
-                    ? "Copiado"
-                    : copyStatus === "error"
-                    ? "Error"
-                    : "Copiar arbol"}
-                </button>
-                </div>
-              </div>
-
-              {emergencyMode && (
-                <div className="mt-1 text-[10px] font-medium text-rose-700">
-                  Mostrando únicamente códigos presupuestarios con saldo
-                  negativo.
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* BLOQUE DERECHO: MISMA ESTRUCTURA QUE LAS FILAS */}
-          <div
-            className={[
-              "hidden items-stretch justify-end border-l border-slate-200 text-[11px] xl:flex",
-              FINANCIAL_PANEL_WIDTH,
-            ].join(" ")}
-          >
-            <div className="flex flex-1 items-center justify-end gap-5 px-3 py-2">
-              <InlineMetric label="Raíz" value={`${nodes.length}`} />
-
-              <InlineMetric label="Expandibles" value={`${expandableCount}`} />
-
-              <InlineMetric
-                label="Alertas"
-                value={`${emergencyCount}`}
-                valueClass={
-                  emergencyCount > 0
-                    ? "text-rose-700 font-semibold"
-                    : "text-slate-500"
-                }
-              />
-            </div>
-
-            <EmergencyToggleCard
-              active={emergencyMode}
-              disabled={emergencyCount === 0}
-              count={emergencyCount}
-              onClick={() => setEmergencyMode((prev) => !prev)}
-            />
-          </div>
         </div>
       </div>
 
+      {/* HERRAMIENTAS DE ESCRITORIO: SE MUESTRAN EN LA COLUMNA LATERAL */}
+      {toolsTarget &&
+        createPortal(
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200">
+              <ToolStat label="Raíz" value={nodes.length} />
+              <ToolStat label="Grupos" value={expandableCount} />
+              <ToolStat
+                label="Alertas"
+                value={emergencyCount}
+                valueClass={emergencyCount > 0 ? "text-rose-700" : "text-slate-500"}
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <button data-shortcut="252"
+                type="button"
+                onClick={() => onSolicitarCreacion?.({ nivel: "Programa" })}
+                className="h-9 rounded-lg border border-emerald-700 bg-emerald-700 px-3 text-left text-[11px] font-semibold text-white transition hover:bg-emerald-800"
+              >
+                Crear estructura
+              </button>
+
+              <button data-shortcut="253"
+                type="button"
+                onClick={() =>
+                  expandAll ? contraerTodo() : expandirTodo()
+                }
+                disabled={expandableCount === 0}
+                className={[
+                  "h-9 rounded-lg border px-3 text-left text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+                  expandAll
+                    ? "border-[#008b70] bg-[#008b70] text-white hover:bg-[#00715d]"
+                    : "border-slate-300 bg-white text-slate-700 hover:border-[#00be87] hover:text-[#006b55]",
+                ].join(" ")}
+              >
+                {expandAll ? "Contraer todo" : "Expandir todo"}
+              </button>
+
+              <button data-shortcut="254"
+                type="button"
+                onClick={copiarArbol}
+                disabled={nodes.length === 0}
+                className={[
+                  "h-9 rounded-lg border px-3 text-left text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+                  copyStatus === "copied"
+                    ? "border-[#008b70] bg-[#008b70] text-white"
+                    : copyStatus === "error"
+                    ? "border-rose-300 bg-rose-50 text-rose-700"
+                    : "border-slate-300 bg-white text-slate-700 hover:border-[#00be87] hover:text-[#006b55]",
+                ].join(" ")}
+                title="Copiar estructura tabulada para pegar en Excel"
+              >
+                {copyStatus === "copied"
+                  ? "Copiado"
+                  : copyStatus === "error"
+                  ? "Error"
+                  : "Copiar árbol a Excel"}
+              </button>
+
+              <button data-shortcut="265"
+                type="button"
+                onClick={() => setEmergencyMode((prev) => !prev)}
+                disabled={!emergencyMode && emergencyCount === 0}
+                title="Mostrar únicamente códigos presupuestarios con saldo negativo"
+                className={[
+                  "flex h-9 items-center justify-between rounded-lg border px-3 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+                  emergencyMode
+                    ? "border-rose-600 bg-rose-600 text-white hover:bg-rose-700"
+                    : "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
+                ].join(" ")}
+              >
+                <span>Solo saldos negativos</span>
+                <span className="tabular-nums">
+                  {emergencyMode ? "Activo" : emergencyCount}
+                </span>
+              </button>
+            </div>
+
+            {emergencyMode && (
+              <div className="text-[10px] font-medium text-rose-700">
+                Mostrando únicamente códigos presupuestarios con saldo
+                negativo.
+              </div>
+            )}
+          </div>,
+          toolsTarget
+        )}
+
       <div className="min-h-0 flex-1 touch-pan-y overflow-visible [-webkit-overflow-scrolling:touch] xl:overflow-auto xl:overscroll-contain">
-        <div className="min-w-0 space-y-2 p-2 xl:min-w-[1080px] xl:space-y-0 xl:p-0">
+        <div className="min-w-0 space-y-2 p-2 xl:min-w-[860px] xl:space-y-0 xl:p-0">
           {nodes.length > 0 ? (
             nodes.map((node) => (
               <BudgetNode
@@ -1200,7 +1051,7 @@ export default function PresupuestoTree({
                 openState={openState}
                 contextCoverageByPath={contextCoverageByPath}
                 onToggleNode={handleToggleNode}
-                onExitExpandAll={() => setExpandAll(false)}
+                onExitExpandAll={salirDeExpansionTotal}
                 onSolicitarModificacion={onSolicitarModificacion}
                 onSolicitarCreacion={onSolicitarCreacion}
                 onEditarContexto={(editor) => {
@@ -1573,44 +1424,23 @@ function DisponibleCard({
   );
 }
 
-function EmergencyToggleCard({
-  active,
-  disabled,
-  count,
-  onClick,
+function ToolStat({
+  label,
+  value,
+  valueClass = "text-slate-900",
 }: {
-  active: boolean;
-  disabled: boolean;
-  count: number;
-  onClick: () => void;
+  label: string;
+  value: number;
+  valueClass?: string;
 }) {
   return (
-    <button data-shortcut="265"
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title="Mostrar únicamente códigos presupuestarios con saldo negativo"
-      className={[
-        "flex min-h-full shrink-0 flex-col items-center justify-center border-l px-3 py-2 text-center transition",
-        KPI_CARD_WIDTH,
-        disabled
-          ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60"
-          : active
-          ? "cursor-pointer border-rose-500 bg-rose-600 text-white hover:bg-rose-700"
-          : "cursor-pointer border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
-      ].join(" ")}
-    >
-      <span className="text-[9px] font-semibold uppercase tracking-[0.16em] opacity-80">
-        Emergencia
-      </span>
-
-      <span className="mt-0.5 text-[18px] font-black leading-none tabular-nums tracking-tight">
-        {count}
-      </span>
-
-      <span className="mt-1 text-[9px] font-medium uppercase tracking-[0.12em] opacity-75">
-        {active ? "Activa" : "Alertas"}
-      </span>
-    </button>
+    <div className="bg-white px-2 py-1.5 text-center">
+      <div className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+        {label}
+      </div>
+      <div className={`text-[15px] font-black tabular-nums ${valueClass}`}>
+        {value}
+      </div>
+    </div>
   );
 }

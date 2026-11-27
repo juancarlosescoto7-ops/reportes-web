@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { ResumenIngresosAnalisis } from "@/modules/dashboard/domain/resumen-ingresos-analisis";
 import Link from "next/link";
 import {
   obtenerResumenPorGrupo,
@@ -13,8 +14,22 @@ import {
   RUTA_REPORTE_OFICINA_MUJER,
 } from "@/modules/oficina-mujer/domain/acceso-oficina-mujer";
 
-export default function ResumenPorGrupoCard() {
+export default function ResumenPorGrupoCard({
+  resumenIngresos = null,
+}: {
+  resumenIngresos?: ResumenIngresosAnalisis | null;
+}) {
   const [data, setData] = useState<ResumenPorGrupo[]>([]);
+  // La IA recibe la ejecución presupuestaria y, aparte, los ingresos recaudados.
+  const fuenteAnalisis = useMemo(
+    () => [
+      ...(data.length > 0
+        ? [{ seccion: "ejecucion_presupuestaria_por_grupo", registros: data }]
+        : []),
+      ...(resumenIngresos ? [resumenIngresos] : []),
+    ],
+    [data, resumenIngresos]
+  );
   const [loading, setLoading] = useState(true);
   const [expandido, setExpandido] = useState(false);
   const { rolCodigo, nombreUsuario } = usePermisosSistema();
@@ -109,7 +124,7 @@ export default function ResumenPorGrupoCard() {
 
   return (
     <div className="w-full space-y-4">
-      <AnalisisIACard data={data} />
+      <AnalisisIACard data={fuenteAnalisis} />
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

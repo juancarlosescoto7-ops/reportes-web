@@ -24,8 +24,61 @@ export type DatosOrdenInicioProyecto = {
   };
 };
 
+/** Datos del acta de entrega: mismos campos que la orden de inicio. */
+export type DatosActaEntregaProyecto = DatosOrdenInicioProyecto;
+
 type RecursosOrdenInicio = {
   membrete?: Uint8Array;
+};
+
+export type TipoDocumentoProyecto = "orden-inicio" | "acta-entrega";
+
+type TextosDocumentoProyecto = {
+  nombre: string;
+  /** Nombre con artículo, para mensajes: "la orden de inicio". */
+  referencia: string;
+  asunto: string;
+  titulo: string;
+  subtitulo: string;
+  introduccion: string;
+  seccionCierre: string;
+  cierre: (fecha: string) => string;
+  seccionFirmas: string;
+  prefijoArchivo: string;
+};
+
+export const TEXTOS_DOCUMENTO_PROYECTO: Record<
+  TipoDocumentoProyecto,
+  TextosDocumentoProyecto
+> = {
+  "orden-inicio": {
+    nombre: "Orden de inicio",
+    referencia: "la orden de inicio",
+    asunto: "Orden de inicio de proyecto municipal",
+    titulo: "ORDEN DE INICIO",
+    subtitulo: "AUTORIZACIÓN PARA LA EJECUCIÓN DE OBRA MUNICIPAL",
+    introduccion:
+      "Por medio de la presente, la Municipalidad de Talanga autoriza formalmente el inicio de la obra municipal descrita a continuación, de conformidad con la documentación técnica y presupuestaria correspondiente.",
+    seccionCierre: "AUTORIZACIÓN",
+    cierre: (fecha) =>
+      `En consecuencia, se autoriza el inicio de la ejecución de la obra antes descrita a partir del ${fecha}, para los fines administrativos, técnicos y contractuales correspondientes.`,
+    seccionFirmas: "FIRMAS DE AUTORIZACIÓN",
+    prefijoArchivo: "orden-de-inicio",
+  },
+  "acta-entrega": {
+    nombre: "Acta de entrega",
+    referencia: "el acta de entrega",
+    asunto: "Acta de entrega de proyecto municipal finalizado",
+    titulo: "ACTA DE ENTREGA",
+    subtitulo: "ENTREGA Y RECEPCIÓN DE OBRA MUNICIPAL FINALIZADA",
+    introduccion:
+      "Por medio de la presente, el contratista hace entrega formal a la Municipalidad de Talanga de la obra municipal descrita a continuación, la cual ha sido ejecutada y finalizada de conformidad con la documentación técnica y presupuestaria correspondiente.",
+    seccionCierre: "ENTREGA Y RECEPCIÓN",
+    cierre: (fecha) =>
+      `En consecuencia, en fecha ${fecha} el contratista entrega la obra antes descrita totalmente terminada y la Municipalidad de Talanga la recibe, para los fines administrativos, técnicos y contractuales correspondientes.`,
+    seccionFirmas: "FIRMAS DE ENTREGA Y RECEPCIÓN",
+    prefijoArchivo: "acta-de-entrega",
+  },
 };
 
 const PAGE_WIDTH = 612;
@@ -48,6 +101,22 @@ export async function generarOrdenInicioProyectoPdf(
   datos: DatosOrdenInicioProyecto,
   recursos: RecursosOrdenInicio = {}
 ) {
+  return generarDocumentoProyectoPdf("orden-inicio", datos, recursos);
+}
+
+export async function generarActaEntregaProyectoPdf(
+  datos: DatosActaEntregaProyecto,
+  recursos: RecursosOrdenInicio = {}
+) {
+  return generarDocumentoProyectoPdf("acta-entrega", datos, recursos);
+}
+
+export async function generarDocumentoProyectoPdf(
+  tipo: TipoDocumentoProyecto,
+  datos: DatosOrdenInicioProyecto,
+  recursos: RecursosOrdenInicio = {}
+) {
+  const textos = TEXTOS_DOCUMENTO_PROYECTO[tipo];
   const pdf = await PDFDocument.create();
   const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
@@ -56,8 +125,8 @@ export async function generarOrdenInicioProyectoPdf(
   const membrete = await intentarEmbedPng(pdf, recursos.membrete);
   const codigos = obtenerCodigos(datos.codigoProyecto);
 
-  pdf.setTitle(`Orden de inicio - ${datos.proyecto}`);
-  pdf.setSubject("Orden de inicio de proyecto municipal");
+  pdf.setTitle(`${textos.nombre} - ${datos.proyecto}`);
+  pdf.setSubject(textos.asunto);
   pdf.setCreator("Sistema de reportes - Municipalidad de Talanga");
   pdf.setProducer("Sistema de reportes - Municipalidad de Talanga");
 
@@ -77,12 +146,12 @@ export async function generarOrdenInicioProyectoPdf(
   });
 
   dibujarEncabezado(page, regular, bold, membrete);
-  dibujarTitulo(page, regular, bold, datos);
-  dibujarIntroduccion(page, regular);
+  dibujarTitulo(page, regular, bold, datos, textos);
+  dibujarIntroduccion(page, regular, textos.introduccion);
   dibujarProyecto(page, bold, datos.proyecto);
   dibujarFichaProyecto(page, regular, bold, mono, datos, codigos);
-  dibujarAutorizacion(page, regular, bold, datos.fecha);
-  dibujarFirmas(page, regular, bold, datos.firmas);
+  dibujarCierre(page, regular, bold, datos.fecha, textos);
+  dibujarFirmas(page, regular, bold, datos.firmas, textos.seccionFirmas);
   dibujarPie(page, regular, bold, datos, codigos.length);
 
   return pdf.save();
@@ -118,6 +187,29 @@ export function crearNombreArchivoOrdenInicio(
   codigoProyecto: string,
   proyecto: string
 ) {
+  return crearNombreArchivoDocumentoProyecto(
+    "orden-inicio",
+    codigoProyecto,
+    proyecto
+  );
+}
+
+export function crearNombreArchivoActaEntrega(
+  codigoProyecto: string,
+  proyecto: string
+) {
+  return crearNombreArchivoDocumentoProyecto(
+    "acta-entrega",
+    codigoProyecto,
+    proyecto
+  );
+}
+
+export function crearNombreArchivoDocumentoProyecto(
+  tipo: TipoDocumentoProyecto,
+  codigoProyecto: string,
+  proyecto: string
+) {
   const base = `${codigoProyecto}-${proyecto}`
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -125,7 +217,7 @@ export function crearNombreArchivoOrdenInicio(
     .replace(/^-+|-+$/g, "")
     .slice(0, 90);
 
-  return `orden-de-inicio-${base || "proyecto"}.pdf`;
+  return `${TEXTOS_DOCUMENTO_PROYECTO[tipo].prefijoArchivo}-${base || "proyecto"}.pdf`;
 }
 
 function dibujarEncabezado(
@@ -183,11 +275,12 @@ function dibujarTitulo(
   page: PDFPage,
   regular: PDFFont,
   bold: PDFFont,
-  datos: DatosOrdenInicioProyecto
+  datos: DatosOrdenInicioProyecto,
+  textos: TextosDocumentoProyecto
 ) {
   dibujarTextoCentradoEnAncho(
     page,
-    "ORDEN DE INICIO",
+    textos.titulo,
     bold,
     18,
     MARGIN_X,
@@ -197,7 +290,7 @@ function dibujarTitulo(
   );
   dibujarTextoCentradoEnAncho(
     page,
-    "AUTORIZACIÓN PARA LA EJECUCIÓN DE OBRA MUNICIPAL",
+    textos.subtitulo,
     regular,
     7.3,
     MARGIN_X,
@@ -232,9 +325,7 @@ function dibujarTitulo(
   });
 }
 
-function dibujarIntroduccion(page: PDFPage, regular: PDFFont) {
-  const texto =
-    "Por medio de la presente, la Municipalidad de Talanga autoriza formalmente el inicio de la obra municipal descrita a continuación, de conformidad con la documentación técnica y presupuestaria correspondiente.";
+function dibujarIntroduccion(page: PDFPage, regular: PDFFont, texto: string) {
   const lineas = envolverTexto(texto, regular, 10.2, CONTENT_WIDTH);
 
   lineas.slice(0, 3).forEach((linea, index) => {
@@ -506,27 +597,16 @@ function dibujarEtiquetaCentrada(
   });
 }
 
-function dibujarAutorizacion(
+function dibujarCierre(
   page: PDFPage,
   regular: PDFFont,
   bold: PDFFont,
-  fecha: string
+  fecha: string,
+  textos: TextosDocumentoProyecto
 ) {
-  page.drawText("AUTORIZACIÓN", {
-    x: MARGIN_X,
-    y: 240,
-    size: 7.5,
-    font: bold,
-    color: COLOR.verde,
-  });
-  page.drawLine({
-    start: { x: MARGIN_X + 82, y: 243 },
-    end: { x: PAGE_WIDTH - MARGIN_X, y: 243 },
-    thickness: 0.65,
-    color: COLOR.borde,
-  });
+  dibujarEncabezadoSeccion(page, bold, textos.seccionCierre, 240);
 
-  const texto = `En consecuencia, se autoriza el inicio de la ejecución de la obra antes descrita a partir del ${formatearFechaOrdenInicio(fecha)}, para los fines administrativos, técnicos y contractuales correspondientes.`;
+  const texto = textos.cierre(formatearFechaOrdenInicio(fecha));
   const lineas = envolverTexto(texto, regular, 9.8, CONTENT_WIDTH);
 
   lineas.slice(0, 3).forEach((linea, index) => {
@@ -544,21 +624,10 @@ function dibujarFirmas(
   page: PDFPage,
   regular: PDFFont,
   bold: PDFFont,
-  firmas: DatosOrdenInicioProyecto["firmas"]
+  firmas: DatosOrdenInicioProyecto["firmas"],
+  titulo: string
 ) {
-  page.drawText("FIRMAS DE AUTORIZACIÓN", {
-    x: MARGIN_X,
-    y: 166,
-    size: 7.5,
-    font: bold,
-    color: COLOR.verde,
-  });
-  page.drawLine({
-    start: { x: MARGIN_X + 126, y: 169 },
-    end: { x: PAGE_WIDTH - MARGIN_X, y: 169 },
-    thickness: 0.65,
-    color: COLOR.borde,
-  });
+  dibujarEncabezadoSeccion(page, bold, titulo, 166);
 
   const configuracion = [
     { nombre: firmas.alcalde, cargo: "ALCALDE MUNICIPAL" },
@@ -597,6 +666,30 @@ function dibujarFirmas(
       82,
       COLOR.verdeOscuro
     );
+  });
+}
+
+function dibujarEncabezadoSeccion(
+  page: PDFPage,
+  bold: PDFFont,
+  titulo: string,
+  y: number
+) {
+  page.drawText(titulo, {
+    x: MARGIN_X,
+    y,
+    size: 7.5,
+    font: bold,
+    color: COLOR.verde,
+  });
+
+  const inicioLinea = MARGIN_X + bold.widthOfTextAtSize(titulo, 7.5) + 10;
+
+  page.drawLine({
+    start: { x: inicioLinea, y: y + 3 },
+    end: { x: PAGE_WIDTH - MARGIN_X, y: y + 3 },
+    thickness: 0.65,
+    color: COLOR.borde,
   });
 }
 

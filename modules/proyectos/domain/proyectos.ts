@@ -113,6 +113,12 @@ export function esRequisitoOrdenInicio(nombre: string) {
   return normalizarTexto(nombre).includes("orden de inicio");
 }
 
+export function esRequisitoActaEntrega(nombre: string) {
+  const texto = normalizarTexto(nombre);
+
+  return texto.includes("acta de entrega") || texto.includes("acta de recepcion");
+}
+
 function normalizarTexto(value: string) {
   return value
     .normalize("NFD")

@@ -423,6 +423,28 @@ const CATALOGO_NAVEGACION: EntradaCatalogoNavegacion[] = [
     terminos: ["mujer", "equidad", "reporte oficina mujer"],
     accesoOficinaMujer: true,
   },
+  {
+    id: "proyectos-construccion",
+    categoria: "modulo",
+    titulo: "Proyectos de construcción",
+    subtitulo: "Obras grises: aprobado vs ejecutado",
+    descripcion:
+      "Reporte de obras de construcción por fuente con monto aprobado, ejecutado y porcentaje, listo para Excel.",
+    href: "/reportes/proyectos-construccion",
+    terminos: ["obras grises", "construccion", "ejecucion de obras", "proyectos ejecutados", "infraestructura"],
+    permisoCodigo: "VER_PRESUPUESTO",
+  },
+  {
+    id: "borrador-presupuesto",
+    categoria: "modulo",
+    titulo: "Borrador 2027",
+    subtitulo: "Formulación del presupuesto a pantalla completa",
+    descripcion:
+      "Árbol de gastos e ingresos del presupuesto 2027 para formular y presentar, con techos y sugerencias a mano.",
+    href: "/reportes/borrador-presupuesto",
+    terminos: ["borrador", "formulacion", "presupuesto 2027", "anteproyecto", "presentar presupuesto"],
+    permisoCodigo: "VER_PRESUPUESTO",
+  },
 ];
 
 export function construirIndiceNavegacion(

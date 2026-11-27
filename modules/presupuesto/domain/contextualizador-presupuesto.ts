@@ -93,18 +93,25 @@ function primerTexto(row: Record<string, unknown>, keys: string[]) {
   return null;
 }
 
+/** Programa, subprograma, proyecto, actividad y obra de una fila del presupuesto. */
+export function obtenerNivelesEstructuraPresupuesto(
+  row: Record<string, unknown>
+): NivelUbicacionPresupuestaria[] {
+  return DEFINICIONES_NIVELES.map((definicion) => ({
+    tipo: definicion.tipo,
+    etiqueta: definicion.etiqueta,
+    codigo: primerTexto(row, definicion.codigos),
+    nombre: primerTexto(row, definicion.nombres),
+  }));
+}
+
 function crearNiveles(
   row: Record<string, unknown>,
   codigoPresupuestario: string,
   objeto: string | null,
   descripcionObjeto: string | null
 ) {
-  const niveles = DEFINICIONES_NIVELES.map((definicion) => ({
-    tipo: definicion.tipo,
-    etiqueta: definicion.etiqueta,
-    codigo: primerTexto(row, definicion.codigos),
-    nombre: primerTexto(row, definicion.nombres),
-  }));
+  const niveles = obtenerNivelesEstructuraPresupuesto(row);
 
   niveles.push({
     tipo: "renglon",

@@ -1,4 +1,5 @@
-import { crearClienteSupabase, ejecutarRPC } from "@/shared/infrastructure/supabase";
+import { crearClienteSupabase } from "@/shared/infrastructure/supabase";
+import { ejecutarRPCPaginado } from "@/shared/infrastructure/rpc-paginado";
 
 export type ActualizarIngresoInput = {
   id: string;
@@ -31,9 +32,16 @@ export type IngresoReporte = {
 };
 
 export async function obtenerReporteIngresos(): Promise<IngresoReporte[]> {
-  const data = await ejecutarRPC("reporte_arqueo_detallado_todos", {});
-
-  return Array.isArray(data) ? (data as IngresoReporte[]) : [];
+  // Supabase limita cada respuesta a 1,000 filas; se pagina para no truncar.
+  try {
+    return await ejecutarRPCPaginado<IngresoReporte>(
+      "reporte_arqueo_detallado_todos",
+      {}
+    );
+  } catch (error) {
+    console.error("No se pudo cargar el reporte de ingresos:", error);
+    return [];
+  }
 }
 
 export async function obtenerReporteIngresosEstricto(): Promise<

@@ -18,7 +18,7 @@ const catalogo = [];
 const pendientes = [];
 const atajosReservados = new Set([
   "dat",
-  "ini", "pen", "egr", "pre", "cxp", "pro", "ing", "arq", "pancom", "ordpag", "con", "aud", "ofm",
+  "ini", "pen", "egr", "pre", "cxp", "pro", "ing", "arq", "pancom", "ordpag", "con", "aud", "ofm", "obr",
   "negr", "ncxp", "npro", "nben", "narq", "carpdf", "exp", "imp", "cex", "act", "lim", "gua", "bus", "bug", "man",
 ]);
 const etiquetas = {

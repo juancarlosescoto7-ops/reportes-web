@@ -8,11 +8,15 @@ export async function POST(req: Request) {
     const prompt = `
 Eres un analista financiero institucional.
 
-Analiza los siguientes datos de ejecución presupuestaria:
+Analiza los siguientes datos financieros. Vienen en secciones:
+- "ejecucion_presupuestaria_por_grupo": techo permitido, ejecutado y comprometido por fuente y tipo de gasto.
+- "ingresos_recaudados": depósitos reales registrados al corte, con totales por rubro de ingreso, cuenta bancaria y mes.
 
 ${JSON.stringify(data)}
 
 REGLAS OBLIGATORIAS:
+- Si existe la sección "ingresos_recaudados", considérala siempre: compara lo recaudado con lo ejecutado y comprometido para valorar la liquidez, e incluye al menos un hallazgo sobre los ingresos (concentración por rubro o cuenta, tendencia mensual o capacidad de cubrir compromisos).
+- No confundas el techo presupuestario (MontoPermitido) con dinero recaudado.
 - Responde SOLO en JSON válido
 - Máximo 5 hallazgos con acciones a realizar. 
     Ejemplos: 

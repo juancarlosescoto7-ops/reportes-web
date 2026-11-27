@@ -1420,7 +1420,7 @@
   },
   {
     "codigo": "203",
-    "titulo": "Formulario",
+    "titulo": "Abrir formulario de estructura",
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
     "atajo": "crepre"
@@ -1433,15 +1433,8 @@
     "atajo": "expniv"
   },
   {
-    "codigo": "205",
-    "titulo": "Guardar monto",
-    "modulo": "presupuesto",
-    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
-    "atajo": "guamon"
-  },
-  {
     "codigo": "206",
-    "titulo": "Retirar código",
+    "titulo": "Retirar",
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
     "atajo": "retcod"
@@ -1643,59 +1636,10 @@
     "atajo": "campanpre"
   },
   {
-    "codigo": "235",
-    "titulo": "Crear estructura",
-    "modulo": "presupuesto",
-    "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
-    "grupo": "operaciones",
-    "atajo": "creest"
-  },
-  {
-    "codigo": "236",
-    "titulo": "Modificaciones",
-    "modulo": "presupuesto",
-    "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
-    "grupo": "operaciones",
-    "atajo": "mod"
-  },
-  {
-    "codigo": "237",
-    "titulo": "Control de techo",
-    "modulo": "presupuesto",
-    "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
-    "grupo": "operaciones",
-    "atajo": "contec"
-  },
-  {
-    "codigo": "238",
-    "titulo": "Árbol presupuestario",
-    "modulo": "presupuesto",
-    "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
-    "grupo": "vista",
-    "atajo": "arbpre"
-  },
-  {
-    "codigo": "239",
-    "titulo": "Contextos IA",
-    "modulo": "presupuesto",
-    "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
-    "grupo": "vista",
-    "atajo": "conia"
-  },
-  {
-    "codigo": "240",
-    "titulo": "Resumen de modificaciones",
-    "modulo": "presupuesto",
-    "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
-    "grupo": "vista",
-    "atajo": "resmod"
-  },
-  {
     "codigo": "241",
     "titulo": "Consultando / Consultar",
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
-    "grupo": "filtros",
     "atajo": "conpre"
   },
   {
@@ -1703,7 +1647,6 @@
     "titulo": "Limpiar fechas",
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
-    "grupo": "filtros",
     "atajo": "limfec"
   },
   {
@@ -2646,5 +2589,363 @@
     "modulo": "ordenes-pago",
     "archivo": "modules/ordenes-pago/components/EgresosReport.tsx",
     "atajo": "quicue"
+  },
+  {
+    "codigo": "407",
+    "titulo": "Ir a un nivel de la ruta presupuestaria",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DetallePresupuesto.tsx",
+    "atajo": "irnivrutpre"
+  },
+  {
+    "codigo": "408",
+    "titulo": "Ver detalle del subnivel presupuestario",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DetallePresupuesto.tsx",
+    "atajo": "verdetsubpre"
+  },
+  {
+    "codigo": "409",
+    "titulo": "Ordenar desglose presupuestario",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DetallePresupuesto.tsx",
+    "atajo": "orddespre"
+  },
+  {
+    "codigo": "410",
+    "titulo": "Ampliar",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DetallePresupuesto.tsx",
+    "atajo": "amppre2"
+  },
+  {
+    "codigo": "411",
+    "titulo": "Disminuir",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DetallePresupuesto.tsx",
+    "atajo": "dispre2"
+  },
+  {
+    "codigo": "412",
+    "titulo": "Editar IA / Añadir IA",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DetallePresupuesto.tsx",
+    "atajo": "anaiapre2"
+  },
+  {
+    "codigo": "413",
+    "titulo": "Crear",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DetallePresupuesto.tsx",
+    "atajo": "crepre6"
+  },
+  {
+    "codigo": "414",
+    "titulo": "Generar acta de entrega",
+    "modulo": "proyectos",
+    "archivo": "modules/proyectos/components/DocumentacionProyectos.tsx",
+    "grupo": "operaciones",
+    "atajo": "genactent"
+  },
+  {
+    "codigo": "415",
+    "titulo": "Cerrar",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EgresosReport.tsx",
+    "atajo": "cerord2"
+  },
+  {
+    "codigo": "416",
+    "titulo": "Imprimir resumen de renglones ejecutados de la orden",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EgresosReport.tsx",
+    "atajo": "impresreneje"
+  },
+  {
+    "codigo": "432",
+    "titulo": "Ocultar / Mostrar",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "mos"
+  },
+  {
+    "codigo": "433",
+    "titulo": "Cerrar editor del resumen",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "ceredires"
+  },
+  {
+    "codigo": "434",
+    "titulo": "Aplicar a todas ( con selección propia)",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "apltodconsel"
+  },
+  {
+    "codigo": "435",
+    "titulo": "Seleccionar opción",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "selopcord"
+  },
+  {
+    "codigo": "436",
+    "titulo": "Restaurar ejecuciones quitadas ( )",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "resejequi"
+  },
+  {
+    "codigo": "437",
+    "titulo": "Deshacer todos los cambios",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "destodcam"
+  },
+  {
+    "codigo": "438",
+    "titulo": "Mostrar todo",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "mostod"
+  },
+  {
+    "codigo": "439",
+    "titulo": "Usar niveles comunes",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "usanivcom"
+  },
+  {
+    "codigo": "440",
+    "titulo": "Quitar la ejecución del documento",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "quiejedoc"
+  },
+  {
+    "codigo": "441",
+    "titulo": "Cerrar",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "cerord3"
+  },
+  {
+    "codigo": "442",
+    "titulo": "Generando… / Generar PDF",
+    "modulo": "ordenes-pago",
+    "archivo": "modules/ordenes-pago/components/EditorResumenRenglonesModal.tsx",
+    "atajo": "genpdf"
+  },
+  {
+    "codigo": "455",
+    "titulo": "Actualizar sugerencias",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "volanapresus"
+  },
+  {
+    "codigo": "458",
+    "titulo": "Contraer nivel / Expandir nivel",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "expnivpre"
+  },
+  {
+    "codigo": "460",
+    "titulo": "Aprobar sugerencia",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "accpre"
+  },
+  {
+    "codigo": "461",
+    "titulo": "Seleccionar opción",
+    "modulo": "proyectos",
+    "archivo": "modules/proyectos/components/ReporteProyectosConstruccion.tsx",
+    "atajo": "selopcpro2"
+  },
+  {
+    "codigo": "462",
+    "titulo": "Copiando... / Tabla copiada / No se pudo copiar / Copiar para Excel",
+    "modulo": "proyectos",
+    "archivo": "modules/proyectos/components/ReporteProyectosConstruccion.tsx",
+    "atajo": "copexc"
+  },
+  {
+    "codigo": "463",
+    "titulo": "Seleccionar opción",
+    "modulo": "proyectos",
+    "archivo": "modules/proyectos/components/ReporteProyectosConstruccion.tsx",
+    "atajo": "selopcpro3"
+  },
+  {
+    "codigo": "464",
+    "titulo": "Mostrar u ocultar sugerencias",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "mosuocusug"
+  },
+  {
+    "codigo": "465",
+    "titulo": "Editar monto",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "edimon"
+  },
+  {
+    "codigo": "466",
+    "titulo": "Volver a Presupuesto",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorPresupuestoExplorer.tsx",
+    "atajo": "volpre"
+  },
+  {
+    "codigo": "467",
+    "titulo": "Mostrar piezas reutilizables",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorPresupuestoLayout.tsx",
+    "atajo": "mospiereu"
+  },
+  {
+    "codigo": "468",
+    "titulo": "Mostrar techos disponibles",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorPresupuestoLayout.tsx",
+    "atajo": "mostecdis"
+  },
+  {
+    "codigo": "469",
+    "titulo": "Cerrar",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorPresupuestoLayout.tsx",
+    "atajo": "cerpre"
+  },
+  {
+    "codigo": "470",
+    "titulo": "Abrir el borrador 2027 a pantalla completa",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/PresupuestoExplorer.tsx",
+    "atajo": "abrbor202pan"
+  },
+  {
+    "codigo": "471",
+    "titulo": "Volver al monto calculado de",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "volmoncal"
+  },
+  {
+    "codigo": "472",
+    "titulo": "Devolver a su lugar sugerido",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "devsulugsug"
+  },
+  {
+    "codigo": "473",
+    "titulo": "Unir con un nivel existente",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "uniconnivexi"
+  },
+  {
+    "codigo": "474",
+    "titulo": "Unir · parecido / Unir / Llevar dentro",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "lleden"
+  },
+  {
+    "codigo": "475",
+    "titulo": "Cerrar",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "cerpre2"
+  },
+  {
+    "codigo": "476",
+    "titulo": "Confirmar",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "conpre3"
+  },
+  {
+    "codigo": "477",
+    "titulo": "Quitar la confirmación de",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "quicon"
+  },
+  {
+    "codigo": "478",
+    "titulo": "Panel",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorPresupuestoLayout.tsx",
+    "atajo": "pan"
+  },
+  {
+    "codigo": "479",
+    "titulo": "Cerrar piezas",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "cercrepie"
+  },
+  {
+    "codigo": "480",
+    "titulo": "Cerrar",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "cerpre3"
+  },
+  {
+    "codigo": "484",
+    "titulo": "Crear",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "crepie"
+  },
+  {
+    "codigo": "485",
+    "titulo": "Abrir piezas",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "crenuepie"
+  },
+  {
+    "codigo": "486",
+    "titulo": "Guardar nombre de la pieza",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "guanompie"
+  },
+  {
+    "codigo": "487",
+    "titulo": "Cancelar edición de la pieza",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "canedipie"
+  },
+  {
+    "codigo": "488",
+    "titulo": "Arrástrala al nivel donde va · clic: seleccionarla para insertarla con ⎘",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "arrnivdonva"
+  },
+  {
+    "codigo": "489",
+    "titulo": "Cambiar nombre de",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "camnom"
+  },
+  {
+    "codigo": "490",
+    "titulo": "Quitar",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
+    "atajo": "quipre3"
   }
 ]

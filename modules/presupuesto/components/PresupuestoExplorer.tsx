@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import dynamic from "next/dynamic";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { buildHierarchy } from "@/modules/presupuesto/domain/buildHierarchy";
 import { obtenerPresupuesto } from "@/modules/presupuesto/services/presupuesto";
 import PresupuestoTree from "./PresupuestoTree";
@@ -11,19 +12,7 @@ import FormularioNivelesPresupuesto from "./FormularioNivelesPresupuesto";
 import ModificacionesPresupuestoPanel from "./ModificacionesPresupuestoPanel";
 import ResumenModificacionesPresupuesto from "./ResumenModificacionesPresupuesto";
 import ContextualizadorPresupuesto from "./ContextualizadorPresupuesto";
-import GroupedHoverToolbar from "@/shared/components/GroupedHoverToolbar";
 import type { SolicitudModificacionPresupuesto } from "./PresupuestoTree";
-
-const BorradorPresupuestoExplorer = dynamic(
-  () => import("./BorradorPresupuestoExplorer"),
-  {
-    loading: () => (
-      <div className="p-6 text-sm text-slate-400">
-        Cargando borrador presupuestario…
-      </div>
-    ),
-  }
-);
 
 type ScreenId =
   | "arbol"
@@ -31,8 +20,7 @@ type ScreenId =
   | "creacion"
   | "modificaciones"
   | "resumenModificaciones"
-  | "contextos"
-  | "borrador";
+  | "contextos";
 
 type Props = {
   data: Record<string, unknown>[];
@@ -46,7 +34,6 @@ const SCREENS: { id: ScreenId; label: string }[] = [
   { id: "contextos", label: "Contextos IA" },
   { id: "control", label: "Control techo" },
   { id: "creacion", label: "Crear estructura" },
-  { id: "borrador", label: "Borrador 2027" },
   { id: "modificaciones", label: "Modificaciones" },
   { id: "resumenModificaciones", label: "Resumen mods" },
 ];
@@ -68,6 +55,7 @@ export default function PresupuestoExplorer({
   const [presupuestoData, setPresupuestoData] = useState(data);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState("");
+  const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
   const [solicitudModificacion, setSolicitudModificacion] =
     useState<SolicitudModificacionPresupuesto | null>(initialModification);
 
@@ -168,73 +156,92 @@ export default function PresupuestoExplorer({
               {screen.label}
             </button>
           ))}
+          <Link data-shortcut="470"
+            href="/reportes/borrador-presupuesto"
+            title="Abrir el borrador 2027 a pantalla completa"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
+          >
+            Borrador 2027
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
         </div>
       </nav>
-      <div className="min-h-0 flex-1 overflow-visible xl:overflow-hidden">
-        {mountedScreens.has("arbol") && (
-          <Screen active={activeScreen === "arbol"}>
-            <div className="flex flex-col xl:h-full">
-            <header className="operational-header shrink-0 p-2 lg:p-2.5">
+
+      <div
+        className={[
+          "flex min-h-0 flex-1 flex-col",
+          activeScreen === "arbol"
+            ? "xl:grid xl:grid-cols-[264px_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]"
+            : "",
+        ].join(" ")}
+      >
+      {/* COLUMNA DE CONTROLES DEL ÁRBOL */}
+      <aside
+        aria-label="Controles del árbol presupuestario"
+        className={
+          activeScreen === "arbol"
+            ? "relative z-20 shrink-0 space-y-4 border-b border-slate-200 bg-slate-50/95 px-3 py-3 xl:min-h-0 xl:overflow-y-auto xl:border-b-0 xl:border-r xl:border-slate-300"
+            : "hidden"
+        }
+      >
+        {activeScreen === "arbol" && (
+          <>
+            <PanelSection title="Buscar">
+              <input
+                type="search"
+                aria-label="Buscar código o descripción"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Código, objeto o descripción"
+                className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-[16px] text-slate-800 outline-none focus:border-[#00be87] lg:h-9 lg:rounded-md lg:text-[12px]"
+              />
+            </PanelSection>
+
+            <PanelSection title="Período de ejecución">
+              <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+                <DateFilterInput label="Desde" value={fechaDesde} onChange={setFechaDesde} />
+                <DateFilterInput label="Hasta" value={fechaHasta} onChange={setFechaHasta} />
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button data-shortcut="241" type="button" onClick={refrescarPresupuesto} disabled={refreshing} className="h-9 rounded-lg bg-[#005f48] px-3 text-[11px] font-semibold text-white hover:bg-[#003331] disabled:cursor-not-allowed disabled:opacity-60">
+                  {refreshing ? "Consultando" : "Consultar"}
+                </button>
+                <button data-shortcut="242" type="button" onClick={limpiarFiltrosFecha} disabled={refreshing || (!fechaDesde && !fechaHasta)} className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+                  Limpiar fechas
+                </button>
+              </div>
               {refreshError && (
-                <div className="mb-2 border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-medium text-rose-700">
+                <div className="mt-2 border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-medium text-rose-700">
                   {refreshError}
                 </div>
               )}
+            </PanelSection>
+          </>
+        )}
 
-              <div className="mb-3 flex min-h-10 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
-                <div className="min-w-0">
-                  <div className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                    Presupuesto
-                  </div>
-                  <div className="truncate text-[13px] font-semibold text-slate-950">
-                    Consulta presupuestaria
-                  </div>
-                </div>
+        {/* El árbol inserta aquí sus herramientas en escritorio. */}
+        <div className={activeScreen === "arbol" ? "hidden xl:block" : "hidden"}>
+          <PanelSection title="Estructura programática">
+            <div ref={setToolsTarget} />
+          </PanelSection>
+        </div>
+      </aside>
 
-                <GroupedHoverToolbar groups={[
-                  {
-                    id: "filtros",
-                    label: "Filtros",
-                    active: Boolean(search || fechaDesde || fechaHasta),
-                    content: (
-                      <div className="space-y-3">
-                        <div className="grid gap-2 sm:grid-cols-3">
-                          <input aria-label="Buscar código o descripción" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar código o descripción" className="h-10 rounded-lg border px-3 text-sm" />
-                          <DateFilterInput label="Desde" value={fechaDesde} onChange={setFechaDesde} />
-                          <DateFilterInput label="Hasta" value={fechaHasta} onChange={setFechaHasta} />
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <button data-shortcut="241" type="button" onClick={refrescarPresupuesto} disabled={refreshing} className="h-10 rounded-lg bg-[#005f48] px-4 text-xs font-semibold text-white hover:bg-[#003331] disabled:cursor-not-allowed disabled:opacity-60">
-                            {refreshing ? "Consultando" : "Consultar"}
-                          </button>
-                          <button data-shortcut="242" type="button" onClick={limpiarFiltrosFecha} disabled={refreshing || (!fechaDesde && !fechaHasta)} className="h-10 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-                            Limpiar fechas
-                          </button>
-                        </div>
-                      </div>
-                    ),
-                  },
-                  { id: "operaciones", label: "Operaciones", content: <div className="grid gap-2 sm:grid-cols-3"><button data-shortcut="235" type="button" onClick={() => activarPantalla("creacion")} className="h-10 rounded-lg bg-[#003331] text-xs font-semibold text-white">Crear estructura</button><button data-shortcut="236" type="button" onClick={() => activarPantalla("modificaciones")} className="h-10 rounded-lg border bg-white text-xs font-semibold">Modificaciones</button><button data-shortcut="237" type="button" onClick={() => activarPantalla("control")} className="h-10 rounded-lg border bg-white text-xs font-semibold">Control de techo</button></div> },
-                  { id: "vista", label: "Vista", content: <div className="grid gap-2 sm:grid-cols-3"><button data-shortcut="238" type="button" onClick={() => activarPantalla("arbol")} className="h-10 rounded-lg border bg-white text-xs font-semibold">Árbol presupuestario</button><button data-shortcut="239" type="button" onClick={() => activarPantalla("contextos")} className="h-10 rounded-lg border bg-white text-xs font-semibold">Contextos IA</button><button data-shortcut="240" type="button" onClick={() => activarPantalla("resumenModificaciones")} className="h-10 rounded-lg border bg-white text-xs font-semibold">Resumen de modificaciones</button></div> },
-                ]} />
-              </div>
-
-            </header>
-
-            <div className="min-h-0 flex-1 xl:overflow-hidden">
-              <PresupuestoTree
-                tree={filteredTree}
-                onSolicitarModificacion={(solicitud) => {
-                  setSolicitudModificacion(solicitud);
-                  activarPantalla("modificaciones");
-                }}
-                onSolicitarCreacion={() => {
-                  activarPantalla("creacion");
-                }}
-                onContextoActualizado={refrescarPresupuesto}
-              />
-            </div>
-            </div>
+      <div className="min-h-0 flex-1 overflow-visible xl:overflow-hidden">
+        {mountedScreens.has("arbol") && (
+          <Screen active={activeScreen === "arbol"}>
+            <PresupuestoTree
+              tree={filteredTree}
+              toolsTarget={toolsTarget}
+              onSolicitarModificacion={(solicitud) => {
+                setSolicitudModificacion(solicitud);
+                activarPantalla("modificaciones");
+              }}
+              onSolicitarCreacion={() => {
+                activarPantalla("creacion");
+              }}
+              onContextoActualizado={refrescarPresupuesto}
+            />
           </Screen>
         )}
 
@@ -274,14 +281,8 @@ export default function PresupuestoExplorer({
             />
           </Screen>
         )}
-
-        {mountedScreens.has("borrador") && (
-          <Screen active={activeScreen === "borrador"}>
-            <BorradorPresupuestoExplorer anio={2027} ejercicioBase={2026} />
-          </Screen>
-        )}
       </div>
-
+      </div>
     </div>
   );
 }
@@ -321,6 +322,23 @@ function Screen({
     <section
       className={active ? "block overflow-visible xl:h-full xl:overflow-hidden" : "hidden"}
     >
+      {children}
+    </section>
+  );
+}
+
+function PanelSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section>
+      <h2 className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
+        {title}
+      </h2>
       {children}
     </section>
   );

@@ -18,6 +18,7 @@ import {
   type Orden,
 } from "@/modules/ordenes-pago/services/ordenes.service";
 import { obtenerCXP, type CXP } from "@/modules/cuentas-por-pagar/services/cxp";
+import { resumirIngresosParaAnalisis } from "@/modules/dashboard/domain/resumen-ingresos-analisis";
 
 type ModuloId = "grupo" | "presupuesto";
 
@@ -147,8 +148,15 @@ export default function Home() {
       coberturaCxp,
       cxpPendientes: cxpPendientes.length,
       lineas,
+      ingresosAlCorte,
     };
   }, [cuentasPorPagar, egresos, fechaCorte, ingresos]);
+
+  const resumenIngresosAnalisis = useMemo(
+    () =>
+      resumirIngresosParaAnalisis(estadoFinanciero.ingresosAlCorte, fechaCorte),
+    [estadoFinanciero.ingresosAlCorte, fechaCorte]
+  );
 
   const modulos = useMemo<ModuloHome[]>(() => {
     const totalPermitido = resumenGrupo.reduce(
@@ -196,7 +204,9 @@ export default function Home() {
           totalComprometido
         )} comprometido`,
         destacado: `${porcentajeUso.toFixed(2)}% uso proyectado`,
-        content: <ResumenPorGrupoCard />,
+        content: (
+          <ResumenPorGrupoCard resumenIngresos={resumenIngresosAnalisis} />
+        ),
       },
       {
         id: "presupuesto",
@@ -209,7 +219,7 @@ export default function Home() {
         content: <ResumenPresupuesto />,
       },
     ];
-  }, [resumenGrupo, resumenPresupuesto]);
+  }, [resumenGrupo, resumenPresupuesto, resumenIngresosAnalisis]);
 
   return (
     <div className="min-h-full px-1 py-1">
