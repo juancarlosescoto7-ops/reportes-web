@@ -28,6 +28,8 @@ type ElementosContextValue = {
   mensaje: string;
   error: string;
   creadorAbierto: boolean;
+  /** Sube con cada apertura: el cuadro vuelve a su estado inicial aunque ya estuviera abierto. */
+  aperturas: number;
   abrirCreador: () => void;
   cerrarCreador: () => void;
 };
@@ -53,6 +55,7 @@ export function ElementosPresupuestoProvider({ storageKey, onInsertar, children 
   const [avisoLocal, setAvisoLocal] = useState("");
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [creadorAbierto, setCreadorAbierto] = useState(false);
+  const [aperturas, setAperturas] = useState(0);
   const lock = useRef(false);
   const activo = selectedId === ELEMENTO_SIN.id ? ELEMENTO_SIN : elementos.find((item) => item.id === selectedId) ?? null;
 
@@ -118,6 +121,10 @@ export function ElementosPresupuestoProvider({ storageKey, onInsertar, children 
     setOcupado(true);
     setError("");
     setMensaje("");
+    // Si se insertó arrastrando desde el cuadro de piezas, este se cierra aquí y no en el dragend
+    // de la tarjeta: al insertar, la tarjeta se desactiva y el navegador ya no le envía el dragend,
+    // con lo que el cuadro quedaba abierto pero invisible y el botón de piezas dejaba de abrirlo.
+    setCreadorAbierto(false);
     try {
       const result = await onInsertar({ ...pieza, nivel }, destino.id);
       setMensaje(result.existente
@@ -137,7 +144,7 @@ export function ElementosPresupuestoProvider({ storageKey, onInsertar, children 
   return (
     <ElementosContext.Provider value={{
       elementos, activo, ocupado, arrastrando, guardar, insertar, mensaje, error,
-      creadorAbierto, abrirCreador: () => setCreadorAbierto(true), cerrarCreador: () => setCreadorAbierto(false),
+      creadorAbierto, aperturas, abrirCreador: () => { setCreadorAbierto(true); setAperturas((actual) => actual + 1); }, cerrarCreador: () => setCreadorAbierto(false),
       seleccionar: (id) => { if (!lock.current) { setSelectedId(id); setError(""); } },
       eliminar: (id) => {
         if (lock.current) return;
@@ -165,15 +172,17 @@ export function ElementosPresupuestoProvider({ storageKey, onInsertar, children 
 // se arrastra, el cuadro se aparta para dejar ver el árbol. Un clic en la pieza la deja
 // seleccionada para insertarla con ⎘ junto a cada nivel.
 function CreadorPieza() {
-  const { creadorAbierto, cerrarCreador, guardar, eliminar, seleccionar, elementos, ocupado, iniciarArrastre, terminarArrastre, mensaje, error } = useElementos();
+  const { creadorAbierto, aperturas, cerrarCreador, guardar, eliminar, seleccionar, elementos, ocupado, iniciarArrastre, terminarArrastre, mensaje, error } = useElementos();
   const [texto, setTexto] = useState("");
   const [recienId, setRecienId] = useState<string | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
   const [nombreEditado, setNombreEditado] = useState("");
   const [oculto, setOculto] = useState(false);
-  const [abiertoAntes, setAbiertoAntes] = useState(creadorAbierto);
-  if (abiertoAntes !== creadorAbierto) {
-    setAbiertoAntes(creadorAbierto);
+  // Cada apertura empieza limpia y visible, aunque el cuadro siguiera abierto y apartado por un
+  // arrastre que no terminó.
+  const [aperturaVista, setAperturaVista] = useState(aperturas);
+  if (aperturaVista !== aperturas) {
+    setAperturaVista(aperturas);
     if (creadorAbierto) { setTexto(""); setRecienId(null); setEditando(null); setOculto(false); }
   }
 

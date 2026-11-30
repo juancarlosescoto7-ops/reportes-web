@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, CheckCheck, ChevronDown, ChevronRight, ClipboardList, Eye, EyeOff, GripVertical, Merge, Pencil, Plus, RefreshCw, RotateCcw, Sparkles, Trash2, Undo2, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Check, CheckCheck, ChevronDown, ChevronRight, ClipboardList, Eye, EyeOff, FolderInput, GripVertical, Merge, Pencil, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2, Undo2, X } from "lucide-react";
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import CrearObjetoGastoBorrador from "./CrearObjetoGastoBorrador";
 import BorradorPresupuestoLayout, { claseBotonFlotante, claseVeloFlotante } from "./BorradorPresupuestoLayout";
@@ -21,6 +21,7 @@ import {
   actualizarNivelBorrador,
   crearNivelBorrador,
   eliminarNivelBorrador,
+  moverElementoBorrador,
   obtenerBorradorPresupuesto,
   retirarCodigoBorrador,
   type CodigoBorrador,
@@ -48,6 +49,13 @@ import {
   obtenerFuentesRecomendacion,
   type FuentesRecomendacion,
 } from "@/modules/presupuesto/services/recomendacionesBorrador";
+import {
+  FILTRO_VACIO,
+  filtrarArbol,
+  filtroActivo,
+  opcionesFiltro,
+  type FiltroArbol,
+} from "@/modules/presupuesto/domain/filtro-arbol-borrador";
 
 const LEVELS: NivelBorrador[] = ["Programa", "SubPrograma", "Proyecto", "Actividad", "Obra"];
 const LABELS: Record<NivelBorrador, string> = { Programa: "Programa", SubPrograma: "Subprograma", Proyecto: "Proyecto", Actividad: "Actividad", Obra: "Obra" };
@@ -77,6 +85,9 @@ export default function BorradorGastosWorkspace({ data, onChanged }: { data: Res
   const [reubicaciones, guardarReubicaciones] = useGuardadoLocal<Reubicaciones>(`presupuesto:sugerencias-ubicaciones:v1:${data.borrador?.id ?? ""}`);
   const [confirmadas, guardarConfirmadas] = useGuardadoLocal<Record<string, boolean>>(`presupuesto:sugerencias-confirmadas:v1:${data.borrador?.id ?? ""}`);
   const [arrastre, setArrastre] = useState<ArrastreSugerencia | null>(null);
+  const [movimiento, setMovimiento] = useState<Movimiento | null>(null);
+  const [filtro, setFiltro] = useState<FiltroArbol>(FILTRO_VACIO);
+  const textoFiltro = useDeferredValue(filtro.texto);
 
   // Respaldo por si la fila arrastrada desaparece antes de soltarla (su dragend no llegaría): se
   // limpia al terminar cualquier arrastre o con el siguiente clic. El drop va sin captura: limpiarlo
@@ -93,6 +104,26 @@ export default function BorradorGastosWorkspace({ data, onChanged }: { data: Res
       window.removeEventListener("mousedown", terminar, true);
     };
   }, [arrastre]);
+  useEffect(() => {
+    if (!movimiento) return;
+    const terminar = () => setMovimiento(null);
+    window.addEventListener("dragend", terminar, true);
+    window.addEventListener("drop", terminar);
+    window.addEventListener("mousedown", terminar, true);
+    return () => {
+      window.removeEventListener("dragend", terminar, true);
+      window.removeEventListener("drop", terminar);
+      window.removeEventListener("mousedown", terminar, true);
+    };
+  }, [movimiento]);
+
+  // Lleva un nivel (con su rama) o un renglón a otro padre; devuelve el id que queda con el monto
+  // (otro, si el renglón se sumó a uno igual que ya estaba en la obra de destino).
+  const mover = useCallback(async (origen: Movimiento, destinoId: string) => {
+    const { resultado } = await moverElementoBorrador({ nivel: origen.nivel, id: origen.id, destinoId });
+    await onChanged();
+    return resultado;
+  }, [onChanged]);
 
   // Solo se analiza al presionar el botón; al volver a la pantalla se usa el último análisis guardado.
   useEffect(() => {
@@ -163,7 +194,23 @@ export default function BorradorGastosWorkspace({ data, onChanged }: { data: Res
     confirmadas,
   }) : null, [fuentes, data, ajustes, reubicaciones, confirmadas]);
   const conSugerido = Boolean(analisis) && verSugerido;
-  const { programas: tree, revision } = useMemo(() => makeTree(data, conSugerido && analisis ? analisis.recomendaciones : []), [data, analisis, conSugerido]);
+  const { programas: arbolCompleto, revision: revisionCompleta } = useMemo(() => makeTree(data, conSugerido && analisis ? analisis.recomendaciones : []), [data, analisis, conSugerido]);
+  // El filtro trabaja sobre copias del árbol: los montos de cada nivel suman solo lo que se ve.
+  const filtroAplicado = useMemo(() => ({ texto: textoFiltro, fuente: filtro.fuente, tipo: filtro.tipo }), [textoFiltro, filtro.fuente, filtro.tipo]);
+  const filtrando = filtroActivo(filtroAplicado);
+  const claveFiltro = filtrando ? JSON.stringify(filtroAplicado) : "";
+  const { tree, revision, abiertos } = useMemo(() => {
+    const programas = filtrarArbol(arbolCompleto, filtroAplicado, clasificarNodo);
+    const porRevisar = filtrarArbol(revisionCompleta, filtroAplicado, clasificarNodo);
+    if (filtroActivo(filtroAplicado)) {
+      programas.nodos.forEach(totalizar);
+      porRevisar.nodos.forEach(totalizar);
+    }
+    return { tree: programas.nodos, revision: porRevisar.nodos, abiertos: new Set([...programas.abiertos, ...porRevisar.abiertos]) };
+  }, [arbolCompleto, revisionCompleta, filtroAplicado]);
+  const opciones = useMemo(() => opcionesFiltro([...arbolCompleto, ...revisionCompleta], clasificarNodo), [arbolCompleto, revisionCompleta]);
+  const nombresFuente = useMemo(() => new Map(data.fuentes.map((item) => [item.fuente.trim(), item.nombre_fuente ?? ""])), [data.fuentes]);
+  const totalCompleto = arbolCompleto.reduce((sum, node) => sum + node.amount, 0);
   const propuestaRevision = revision.reduce((sum, node) => sum + (node.propuesta ?? 0), 0);
   const renglonesRevision = revision.reduce((sum, node) => sum + contarRenglones(node), 0);
   const total = tree.reduce((sum, node) => sum + node.amount, 0);
@@ -205,7 +252,7 @@ export default function BorradorGastosWorkspace({ data, onChanged }: { data: Res
   }
 
   const cols = conSugerido ? COLS_CON_SUGERIDO : COLS_SIN_SUGERIDO;
-  const contexto = useMemo(() => ({ data, onChanged, aprobar, ajustar, reubicar, restaurar, confirmar, arrastre, setArrastre, conSugerido, cols }), [data, onChanged, aprobar, ajustar, reubicar, restaurar, confirmar, arrastre, conSugerido, cols]);
+  const contexto = useMemo(() => ({ data, onChanged, aprobar, ajustar, reubicar, restaurar, confirmar, arrastre, setArrastre, movimiento, setMovimiento, mover, conSugerido, cols, claveFiltro, abiertos }), [data, onChanged, aprobar, ajustar, reubicar, restaurar, confirmar, arrastre, movimiento, mover, conSugerido, cols, claveFiltro, abiertos]);
 
   const acciones = (
     <>
@@ -233,7 +280,7 @@ export default function BorradorGastosWorkspace({ data, onChanged }: { data: Res
               <div className="mx-auto w-full min-w-[640px] max-w-6xl px-4 pb-32 pt-6 sm:px-10">
                 <header className="mb-8 flex items-end justify-between gap-6">
                   <div>
-                    <p className="text-xs text-slate-400">Total de gastos</p>
+                    <p className="text-xs text-slate-400">{filtrando ? <>Total filtrado · de <span className="tabular-nums">{money(totalCompleto)}</span></> : "Total de gastos"}</p>
                     <p key={destelloTotal} className={`-mx-2 mt-1 inline-block rounded-xl px-2 text-4xl font-semibold tracking-tight tabular-nums text-[#003331] ${destelloTotal ? "destello-monto" : ""}`}>{money(total)}</p>
                   </div>
                   {conSugerido ? (
@@ -244,11 +291,15 @@ export default function BorradorGastosWorkspace({ data, onChanged }: { data: Res
                   ) : null}
                 </header>
                 {avisoSugerencias ? <p role="status" className="-mt-4 mb-6 text-xs text-amber-700">{avisoSugerencias}</p> : null}
+                {arbolCompleto.length || revisionCompleta.length ? (
+                  <BarraFiltro filtro={filtro} onCambiar={setFiltro} opciones={opciones} nombresFuente={nombresFuente} activo={filtroActivo(filtro)}
+                    renglones={[...tree, ...revision].reduce((sum, node) => sum + contarRenglones(node), 0)} />
+                ) : null}
 
                 <ZonaInsercionPresupuesto nivel={null} nombre="la raíz del presupuesto" sangria={sangria(1)}>
                   {(accionesRaiz) => (
                     <div className={`group grid ${cols} items-center gap-x-4 border-b border-slate-100 pb-2 pl-2 pr-2 text-[11px] text-slate-400`}>
-                      <span className="flex min-h-7 items-center gap-1">Programas<span className={tree.length ? ACCIONES_OCULTAS : "inline-flex items-center"}>{accionesRaiz}</span></span>
+                      <span className="flex min-h-7 items-center gap-1">Programas<span className={arbolCompleto.length ? ACCIONES_OCULTAS : "inline-flex items-center"}>{accionesRaiz}</span></span>
                       <span className="text-right">Monto</span>
                       {conSugerido ? <span className="pr-8 text-right">Sugerido</span> : null}
                     </div>
@@ -257,6 +308,8 @@ export default function BorradorGastosWorkspace({ data, onChanged }: { data: Res
                 <div className="mt-2">
                   {tree.length
                     ? tree.map((node) => <Row key={node.id} node={node} depth={0} />)
+                    : arbolCompleto.length
+                    ? <p className="py-16 text-center text-sm text-slate-400">Ningún programa coincide con el filtro. <button data-shortcut="491" type="button" onClick={() => setFiltro(FILTRO_VACIO)} className="font-medium text-emerald-700 underline-offset-4 hover:underline">Quitar filtro</button></p>
                     : <p className="py-16 text-center text-sm text-slate-400">Aún no hay programas. Usa + junto a «Programas» para empezar.</p>}
                 </div>
 
@@ -284,25 +337,43 @@ export default function BorradorGastosWorkspace({ data, onChanged }: { data: Res
 
 type TreeNode = {
   id: string; code: string; name: string; level: NivelBorrador | "Codigo"; amount: number; children: TreeNode[]; codigo?: CodigoBorrador;
+  /** Niveles y renglones registrados (salvo programas): su padre en el borrador. */
+  padreId?: string;
   suggested: number; rec?: Recomendacion; ghost?: boolean;
   /** Sugerencias: claves de origen con las que se lleva la fila a otro nivel al arrastrarla. */
   origenes?: string[];
   /** Sugerencias: reubicaciones que trajeron la fila aquí (para devolverla a su lugar). */
   deshacer?: string[];
+  /** En el árbol filtrado: el nodo con todos sus hijos (borrar una rama la borra completa). */
+  completo?: TreeNode;
   /** Por revisar sin confirmar: no cuenta en los techos ni en lo sugerido. */
   porConfirmar?: boolean;
   propuesta?: number;
 };
 type Aprobar = (recs: Recomendacion[]) => Promise<string>;
 type ArrastreSugerencia = { nivel: NivelReubicable; nombre: string; origenes: string[] };
+/** Un nivel o renglón registrado que se lleva, con todo lo que contiene, a otro padre. */
+type Movimiento = { id: string; nivel: Exclude<NivelBorrador, "Programa"> | "Codigo"; nombre: string; padreId: string };
 type Arbol = {
   data: RespuestaBorrador; onChanged: () => Promise<void>; aprobar: Aprobar; ajustar: (codigo: string, monto: number | null) => void;
   reubicar: (claves: string[], destino: Reubicacion) => void; restaurar: (claves: string[]) => void;
   confirmar: (codigos: string[], valor: boolean) => void;
   arrastre: ArrastreSugerencia | null; setArrastre: (arrastre: ArrastreSugerencia | null) => void;
+  movimiento: Movimiento | null; setMovimiento: (movimiento: Movimiento | null) => void;
+  mover: (origen: Movimiento, destinoId: string) => Promise<string>;
   conSugerido: boolean; cols: string;
+  /** Cambia con cada filtro ("" sin filtro); al cambiar, los niveles vuelven a abrirse o cerrarse. */
+  claveFiltro: string; abiertos: Set<string>;
 };
 const SUGERENCIA_DRAG_TYPE = "application/x-sugerencia-presupuesto";
+const MOVER_DRAG_TYPE = "application/x-mover-presupuesto";
+// Dónde se puede llevar cada cosa: bajo un padre del nivel inmediato superior.
+const NIVEL_PADRE: Record<Movimiento["nivel"], NivelBorrador> = { SubPrograma: "Programa", Proyecto: "SubPrograma", Actividad: "Proyecto", Obra: "Actividad", Codigo: "Obra" };
+const OTRO: Record<NivelBorrador, string> = { Programa: "otro programa", SubPrograma: "otro subprograma", Proyecto: "otro proyecto", Actividad: "otra actividad", Obra: "otra obra" };
+const PLURAL: Record<NivelBorrador, string> = { Programa: "programas", SubPrograma: "subprogramas", Proyecto: "proyectos", Actividad: "actividades", Obra: "obras" };
+const FILAS_NIVEL: Record<NivelBorrador, keyof Pick<RespuestaBorrador, "programas" | "subprogramas" | "proyectos" | "actividades" | "obras">> = {
+  Programa: "programas", SubPrograma: "subprogramas", Proyecto: "proyectos", Actividad: "actividades", Obra: "obras",
+};
 const sinRepetir = (lista: string[] | undefined, clave: string) => lista?.includes(clave) ? lista : [...(lista ?? []), clave];
 
 // Estado guardado en el navegador bajo una clave (se vuelve a leer si la clave cambia).
@@ -342,6 +413,30 @@ function useArbol() {
   return arbol;
 }
 
+// Fuente y tipo de inversión de un renglón, registrado o sugerido; null en los niveles.
+function clasificarNodo(node: TreeNode) {
+  if (node.level !== "Codigo") return null;
+  if (node.codigo) return { fuente: String(node.codigo.fuente ?? "").trim(), tipo: String(node.codigo.tipo_inversion ?? "").trim() };
+  return { fuente: String(node.rec?.renglon.fuente ?? "").trim(), tipo: String(node.rec?.renglon.tipo ?? "").trim() };
+}
+
+// Nivel abierto o cerrado. Sin filtro se abren los programas; al filtrar se abre el camino hasta lo
+// que coincide, y al quitarlo se vuelve a lo inicial. Se puede abrir o cerrar a mano en ambos casos.
+function useAbierto(id: string, depth: number) {
+  const { claveFiltro, abiertos } = useArbol();
+  const inicial = depth < 1 || (Boolean(claveFiltro) && abiertos.has(id));
+  const [estado, setEstado] = useState({ clave: claveFiltro, open: inicial });
+  let open = estado.open;
+  if (estado.clave !== claveFiltro) {
+    open = inicial;
+    setEstado({ clave: claveFiltro, open });
+  }
+  const setOpen = useCallback((valor: boolean | ((actual: boolean) => boolean)) => setEstado((previo) => ({
+    ...previo, open: typeof valor === "function" ? valor(previo.open) : valor,
+  })), []);
+  return [open, setOpen] as const;
+}
+
 // Cuenta los cambios de un monto para volver a montar su texto y reproducir el resaltado.
 function useDestello(valor: number) {
   const [previo, setPrevio] = useState(valor);
@@ -358,7 +453,7 @@ function makeTree(data: RespuestaBorrador, recomendaciones: Recomendacion[]) {
   const nodes = new Map<string, TreeNode>(programs.map((node) => [node.id, node]));
   const add = (rows: RegistroNivelBorrador[], parentKey: keyof RegistroNivelBorrador, level: NivelBorrador) => {
     for (const row of rows) {
-      const node: TreeNode = { id: row.id, code: row.codigo, name: row.nombre, level, amount: 0, suggested: 0, children: [] };
+      const node: TreeNode = { id: row.id, code: row.codigo, name: row.nombre, level, amount: 0, suggested: 0, children: [], padreId: String(row[parentKey]) };
       nodes.set(row.id, node);
       nodes.get(String(row[parentKey]))?.children.push(node);
     }
@@ -372,7 +467,7 @@ function makeTree(data: RespuestaBorrador, recomendaciones: Recomendacion[]) {
     const nombreObjeto = objetos.get(code.objeto) ?? code.objeto;
     const prefix = `${code.objeto} - `;
     const name = nombreObjeto.startsWith(prefix) ? nombreObjeto.slice(prefix.length) : nombreObjeto;
-    nodes.get(code.obra_id)?.children.push({ id: code.id, code: code.codigo, name, level: "Codigo", amount: Number(code.monto) || 0, suggested: 0, children: [], codigo: code });
+    nodes.get(code.obra_id)?.children.push({ id: code.id, code: code.codigo, name, level: "Codigo", amount: Number(code.monto) || 0, suggested: 0, children: [], codigo: code, padreId: code.obra_id });
   }
 
   // Sugerencias: cada renglón del ejercicio anterior se cuelga de los niveles que ya existen en el
@@ -490,12 +585,18 @@ function claseMonto(depth: number) {
 }
 
 function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
-  const { data, onChanged, conSugerido, cols, arrastre, setArrastre, reubicar } = useArbol();
+  const { data, onChanged, conSugerido, cols, arrastre, setArrastre, reubicar, movimiento, setMovimiento, mover } = useArbol();
   // Mientras se arrastra una sugerencia, los niveles existentes de su mismo nivel o superiores la reciben.
   const recibe = Boolean(arrastre && node.level !== "Codigo" && puedeReubicar(arrastre.nivel, node.level as NivelBorrador));
+  // Mientras se mueve algo registrado, lo reciben los padres posibles (nivel inmediato superior),
+  // salvo el que ya lo contiene.
+  const recibeMovimiento = Boolean(movimiento && node.level === NIVEL_PADRE[movimiento.nivel] && node.id !== movimiento.padreId);
   const [sobre, setSobre] = useState(false);
-  if (!recibe && sobre) setSobre(false);
-  const [open, setOpen] = useState(depth < 1);
+  if (!recibe && !recibeMovimiento && sobre) setSobre(false);
+  const [open, setOpen] = useAbierto(node.id, depth);
+  const [eligiendoDestino, setEligiendoDestino] = useState(false);
+  const [aviso, setAviso] = useState("");
+  const abrirAlPasar = useRef<number | null>(null);
   const [value, setValue] = useState(String(node.amount));
   const [editandoMonto, setEditandoMonto] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -507,6 +608,13 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
   const [codeFormOpen, setCodeFormOpen] = useState(false);
   const destello = useDestello(node.amount);
   const esCodigo = node.level === "Codigo";
+  const editable = data.borrador?.estado === "BORRADOR";
+  // Todo lo registrado, salvo los programas, se arrastra con su rama y sus montos a otro padre.
+  const origen: Movimiento | null = node.level !== "Programa" && node.padreId ? { id: node.id, nivel: node.level, nombre: node.name, padreId: node.padreId } : null;
+  const movible = Boolean(origen) && editable && !busy && !editing && !editandoMonto && !confirmDelete && !codeFormOpen;
+  const movido = movimiento?.id === node.id;
+  useEffect(() => () => { if (abrirAlPasar.current) window.clearTimeout(abrirAlPasar.current); }, []);
+  useEffect(() => { if (!movimiento && abrirAlPasar.current) { window.clearTimeout(abrirAlPasar.current); abrirAlPasar.current = null; } }, [movimiento]);
   useEffect(() => { if (!editandoMonto) setValue(String(node.amount)); }, [editandoMonto, node.amount]);
   useEffect(() => { if (!editing) setEditedName(node.name); }, [editing, node.name]);
 
@@ -535,6 +643,27 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
     finally { guardando.current = false; setBusy(false); }
   }
 
+  // Recibe aquí lo que se está moviendo; los errores (fuente o techo del destino) quedan en esta fila.
+  async function recibirMovimiento(item: Movimiento) {
+    if (busy) return;
+    setBusy(true); setMessage(""); setAviso("");
+    try {
+      const resultado = await mover(item, node.id);
+      setOpen(true);
+      if (item.nivel === "Codigo" && resultado !== item.id) setAviso(`«${item.nombre}» se sumó al renglón igual que ya estaba aquí`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "No se pudo mover"); }
+    finally { setBusy(false); }
+  }
+
+  // Lo mismo desde la lista «Mover a…»; aquí los errores quedan en la fila que se mueve.
+  async function moverA(item: Movimiento, destinoId: string) {
+    if (busy) return;
+    setBusy(true); setMessage(""); setAviso("");
+    try { await mover(item, destinoId); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "No se pudo mover"); }
+    finally { setBusy(false); }
+  }
+
   async function remove() {
     if (busy) return;
     setBusy(true); setMessage("");
@@ -551,16 +680,41 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
     <>
       <ZonaInsercionPresupuesto nivel={esCodigo ? "Obra" : node.level as NivelBorrador} id={node.id} nombre={`${node.code} - ${node.name}`} onInserted={() => setOpen(true)} sangria={sangria(depth + 1) + 32}>
       {(acciones) => (
-      <div onDragEnter={(event) => {
+      <div draggable={movible} onDragStart={(event) => {
+        if (!movible || !origen) return;
+        event.stopPropagation();
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData(MOVER_DRAG_TYPE, node.id);
+        event.dataTransfer.setData("text/plain", `${node.code} ${node.name}`);
+        // Igual que con las sugerencias: marcar los destinos dentro de dragstart puede cancelarlo.
+        window.setTimeout(() => setMovimiento(origen), 0);
+      }} onDragEnd={() => setMovimiento(null)} onDragEnter={(event) => {
         if (!node.codigo && event.dataTransfer.types.includes(ELEMENTO_PRESUPUESTO_DRAG_TYPE)) setOpen(true);
+        // Los niveles cerrados por encima del destino se abren tras detenerse un momento sobre ellos.
+        if (movimiento && !esCodigo && !open && !abrirAlPasar.current && LEVELS.indexOf(node.level as NivelBorrador) < LEVELS.indexOf(NIVEL_PADRE[movimiento.nivel])) {
+          abrirAlPasar.current = window.setTimeout(() => { abrirAlPasar.current = null; setOpen(true); }, 600);
+        }
       }} onDragOver={(event) => {
-        if (!recibe || !event.dataTransfer.types.includes(SUGERENCIA_DRAG_TYPE)) return;
+        const conSugerencia = recibe && event.dataTransfer.types.includes(SUGERENCIA_DRAG_TYPE);
+        const conMovimiento = recibeMovimiento && event.dataTransfer.types.includes(MOVER_DRAG_TYPE);
+        if (!conSugerencia && !conMovimiento) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
         if (!sobre) setSobre(true);
       }} onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSobre(false);
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        setSobre(false);
+        if (abrirAlPasar.current) { window.clearTimeout(abrirAlPasar.current); abrirAlPasar.current = null; }
       }} onDrop={(event) => {
+        if (recibeMovimiento && movimiento && event.dataTransfer.types.includes(MOVER_DRAG_TYPE)) {
+          event.preventDefault();
+          event.stopPropagation();
+          setSobre(false);
+          const item = movimiento;
+          setMovimiento(null);
+          if (event.dataTransfer.getData(MOVER_DRAG_TYPE) === item.id) void recibirMovimiento(item);
+          return;
+        }
         if (!recibe || !event.dataTransfer.types.includes(SUGERENCIA_DRAG_TYPE)) return;
         event.preventDefault();
         event.stopPropagation();
@@ -569,7 +723,7 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
         if (origenes.length) reubicar(origenes, { nivel: node.level as NivelBorrador, id: node.id });
         setArrastre(null);
         setOpen(true);
-      }} className={`group grid ${cols} items-center gap-x-4 rounded-lg pr-2 transition-colors hover:bg-slate-50 ${depth === 0 ? "min-h-12" : "min-h-10"} ${recibe ? `outline-1 -outline-offset-1 ${sobre ? "bg-emerald-50 outline-solid outline-emerald-600" : "outline-dashed outline-emerald-300"}` : ""}`} style={{ paddingLeft: sangria(depth) }}>
+      }} className={`group grid ${cols} items-center gap-x-4 rounded-lg pr-2 transition-colors hover:bg-slate-50 ${depth === 0 ? "min-h-12" : "min-h-10"} ${movible ? "cursor-grab active:cursor-grabbing" : ""} ${movido ? "opacity-40" : ""} ${recibe || recibeMovimiento ? `outline-1 -outline-offset-1 ${sobre ? "bg-emerald-50 outline-solid outline-emerald-600" : "outline-dashed outline-emerald-300"}` : ""}`} style={{ paddingLeft: sangria(depth) }}>
         <div className="flex min-w-0 items-center gap-2">
           {esCodigo ? <span className="w-6 shrink-0" aria-hidden="true" /> : <button data-shortcut="204" type="button" onClick={() => setOpen((current) => !current)} className="grid h-6 w-6 shrink-0 place-items-center rounded text-slate-300 transition hover:bg-slate-100 hover:text-slate-600 group-hover:text-slate-500" aria-expanded={open} aria-label={open ? "Contraer nivel" : "Expandir nivel"}>{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</button>}
           <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400" title={esCodigo ? `Fuente ${node.codigo?.fuente} · Tipo ${node.codigo?.tipo_inversion}` : LABELS[node.level as NivelBorrador]}>{node.code}</span>
@@ -579,14 +733,19 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
             <button data-shortcut="384" type="button" disabled={busy} onClick={() => setEditing(false)} title="Cancelar · Esc" aria-label="Cancelar edición" className={BOTON_ICONO}><X className="h-3.5 w-3.5" /></button>
           </form> : <span onDoubleClick={() => { if (!esCodigo && !busy) { setEditedName(node.name); setEditing(true); } }} className={`min-w-0 truncate ${claseNombre(depth, esCodigo)}`} title={node.name}>{node.name}</span>}
           {!editing && !confirmDelete ? <span className={ACCIONES_OCULTAS}>
+            {movible ? <GripVertical className="h-3.5 w-3.5 text-slate-300" aria-hidden="true" /> : null}
+            {movible ? <button data-shortcut="493" type="button" aria-expanded={eligiendoDestino} onClick={() => { setMessage(""); setAviso(""); setEligiendoDestino((actual) => !actual); }} title={`Mover a ${OTRO[NIVEL_PADRE[origen!.nivel]]} · o arrastra la fila`} aria-label={`Mover ${node.name} a ${OTRO[NIVEL_PADRE[origen!.nivel]]}`} className={`${BOTON_ICONO} hover:bg-emerald-50 hover:text-emerald-700`}><FolderInput className="h-3.5 w-3.5" /></button> : null}
             {esCodigo ? <button data-shortcut="206" type="button" onClick={() => void remove()} disabled={busy} title="Retirar código" aria-label={`Retirar ${node.code}`} className={`${BOTON_ICONO} hover:bg-rose-50 hover:text-rose-600`}><Trash2 className="h-3.5 w-3.5" /></button> : <>
               <ReutilizarNivelPresupuesto nombre={node.name} />
               {node.level === "Obra" ? <button data-shortcut="385" type="button" disabled={busy || data.borrador?.estado !== "BORRADOR"} onClick={() => { setCodeFormOpen((current) => !current); setOpen(true); }} title="Añadir objeto del gasto" aria-label={`Añadir objeto del gasto en ${node.name}`} aria-expanded={codeFormOpen} className={`${BOTON_ICONO} hover:bg-emerald-50 hover:text-emerald-700`}><Plus className="h-3.5 w-3.5" /></button> : acciones}
               <button data-shortcut="386" type="button" disabled={busy} onClick={() => { setEditedName(node.name); setEditing(true); }} title="Editar nombre · doble clic" aria-label={`Editar ${node.name}`} className={BOTON_ICONO}><Pencil className="h-3.5 w-3.5" /></button>
-              <button data-shortcut="387" type="button" disabled={busy} onClick={() => { setMessage(""); if (node.children.some((child) => !child.ghost)) setConfirmDelete(true); else void remove(); }} title="Borrar" aria-label={`Borrar ${node.name}`} className={`${BOTON_ICONO} hover:bg-rose-50 hover:text-rose-600`}><Trash2 className="h-3.5 w-3.5" /></button>
+              <button data-shortcut="387" type="button" disabled={busy} onClick={() => { setMessage(""); if ((node.completo ?? node).children.some((child) => !child.ghost)) setConfirmDelete(true); else void remove(); }} title="Borrar" aria-label={`Borrar ${node.name}`} className={`${BOTON_ICONO} hover:bg-rose-50 hover:text-rose-600`}><Trash2 className="h-3.5 w-3.5" /></button>
             </>}
           </span> : null}
           {sobre && arrastre ? <span className="shrink-0 rounded bg-emerald-700 px-2 py-0.5 text-[10px] font-medium text-white">{arrastre.nivel === node.level ? `Unir «${arrastre.nombre}» aquí` : `Llevar «${arrastre.nombre}» aquí`}</span> : null}
+          {sobre && movimiento ? <span className="max-w-64 shrink-0 truncate rounded bg-emerald-700 px-2 py-0.5 text-[10px] font-medium text-white">Mover «{movimiento.nombre}» aquí</span> : null}
+          {busy && !editing && !editandoMonto ? <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-slate-400" aria-label="Guardando" /> : null}
+          {aviso ? <span role="status" title={aviso} className="truncate text-[11px] text-emerald-700">{aviso}</span> : null}
           {message ? <span role="status" title={message} className="truncate text-[11px] text-rose-600">{message}</span> : null}
         </div>
         <div className="flex justify-end">
@@ -598,11 +757,13 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
       </div>
       )}
       </ZonaInsercionPresupuesto>
+      {eligiendoDestino && origen && !confirmDelete ? <ElegirDestino origen={origen} codigo={node.code} sangria={sangria(depth) + 32} busy={busy}
+        onElegir={(destinoId) => { setEligiendoDestino(false); void moverA(origen, destinoId); }} onCerrar={() => setEligiendoDestino(false)} /> : null}
       {node.level === "Obra" && codeFormOpen && !confirmDelete ? <div style={{ marginLeft: sangria(depth + 1) + 32 }} className="my-1 mr-2 rounded-xl bg-slate-50 p-3">
         <CrearObjetoGastoBorrador key={node.id} data={data} obraId={node.id} onChanged={onChanged} onCreated={() => setOpen(true)} onClose={() => setCodeFormOpen(false)} />
       </div> : null}
       {confirmDelete ? <div style={{ paddingLeft: sangria(depth) + 32 }} className="flex items-center gap-3 py-1.5 pr-3 text-xs text-rose-700">
-        <span>Borrar rama · {countNodes(node)} elementos</span>
+        <span>Borrar rama · {countNodes(node.completo ?? node)} elementos</span>
         <button data-shortcut="388" type="button" disabled={busy} onClick={() => void remove()} className="rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40">Borrar</button>
         <button data-shortcut="389" type="button" disabled={busy} onClick={() => setConfirmDelete(false)} aria-label="Cancelar borrado" className="rounded-md px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-100">Cancelar</button>
       </div> : null}
@@ -667,7 +828,7 @@ function CampoMonto({ texto, destello, valor, setValor, editando, onEditar, onCa
 // vacío; al aprobar (o escribir un monto) queda registrado.
 function GhostRow({ node, depth }: { node: TreeNode; depth: number }) {
   const { data, aprobar, conSugerido, cols, arrastre, setArrastre, restaurar, confirmar } = useArbol();
-  const [open, setOpen] = useState(depth < 1);
+  const [open, setOpen] = useAbierto(node.id, depth);
   const [value, setValue] = useState("");
   const [editandoMonto, setEditandoMonto] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -738,7 +899,7 @@ function GhostRow({ node, depth }: { node: TreeNode; depth: number }) {
 }
 
 const MOTIVO_CORTO: Record<MotivoRevision, string> = {
-  POR_DEFINIR: "¿Se repite?", PUNTUAL: "Puntual", SIN_GASTO: "Sin gasto", SIN_TECHO: "Sin techo",
+  POR_DEFINIR: "¿Se repite?", PUNTUAL: "Puntual", SIN_GASTO: "Sin gasto",
 };
 
 const PALABRAS_VACIAS = new Set(["de", "del", "la", "las", "el", "los", "y", "e", "en", "a", "al", "para", "por", "con", "sin"]);
@@ -791,6 +952,51 @@ function UnirConExistente({ node, sangria: margen, onCerrar }: { node: TreeNode;
             </button>
           </li>
         )) : <li className="px-2 py-2 text-xs text-slate-400">No hay niveles {busqueda ? "con ese nombre" : "donde llevarlo"}.</li>}
+      </ul>
+    </div>
+  );
+}
+
+// Alternativa al arrastre para lo registrado: elegir de una lista el nuevo padre (del nivel
+// inmediato superior). Se busca por código, nombre o programa.
+function ElegirDestino({ origen, codigo, sangria: margen, busy, onElegir, onCerrar }: {
+  origen: Movimiento; codigo: string; sangria: number; busy: boolean; onElegir: (destinoId: string) => void; onCerrar: () => void;
+}) {
+  const { data } = useArbol();
+  const [filtro, setFiltro] = useState("");
+  const nivel = NIVEL_PADRE[origen.nivel];
+  const candidatos = useMemo(() => {
+    const programas = new Map(data.programas.map((fila) => [fila.codigo, fila.nombre]));
+    return data[FILAS_NIVEL[nivel]]
+      .filter((fila) => fila.id !== origen.padreId)
+      .map((fila) => {
+        const programa = nivel === "Programa" ? "" : programas.get(fila.codigo.split(" ")[0]) ?? "";
+        return { fila, programa, texto: normalizarTexto(`${fila.codigo} ${fila.nombre} ${programa}`) };
+      })
+      .sort((a, b) => a.fila.codigo.localeCompare(b.fila.codigo, "es-HN", { numeric: true }));
+  }, [data, nivel, origen.padreId]);
+  const palabras = normalizarTexto(filtro).split(" ").filter(Boolean);
+  const coinciden = palabras.length ? candidatos.filter(({ texto }) => palabras.every((palabra) => texto.includes(palabra))) : candidatos;
+  const visibles = coinciden.slice(0, 12);
+
+  return (
+    <div style={{ marginLeft: margen }} className="my-1 mr-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm" onKeyDown={(event) => { if (event.key === "Escape") onCerrar(); }}>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 shrink truncate text-xs text-slate-500" title={`${codigo} ${origen.nombre}`}>Mover «{origen.nombre}» con sus montos a</p>
+        <input autoFocus value={filtro} onChange={(event) => setFiltro(event.target.value)} placeholder={`Buscar ${LABELS[nivel].toLowerCase()}…`} aria-label={`Buscar ${LABELS[nivel].toLowerCase()} de destino`} className="h-8 min-w-40 flex-1 rounded-md border border-slate-200 px-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" />
+        <button data-shortcut="494" type="button" onClick={onCerrar} title="Cerrar · Esc" aria-label="Cerrar" className={BOTON_ICONO}><X className="h-3.5 w-3.5" /></button>
+      </div>
+      <ul className="mt-2 space-y-0.5">
+        {visibles.length ? visibles.map(({ fila, programa }) => (
+          <li key={fila.id}>
+            <button data-shortcut="495" type="button" disabled={busy} onClick={() => onElegir(fila.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition hover:bg-emerald-50 disabled:opacity-40">
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-400">{fila.codigo}</span>
+              <span className="min-w-0 flex-1 truncate text-slate-800">{fila.nombre}</span>
+              {programa ? <span className="max-w-56 shrink-0 truncate text-[11px] text-slate-400" title={programa}>{programa}</span> : null}
+            </button>
+          </li>
+        )) : <li className="px-2 py-2 text-xs text-slate-400">No hay {PLURAL[nivel]} {palabras.length ? "que coincidan" : "a donde moverlo"}.</li>}
+        {coinciden.length > visibles.length ? <li className="px-2 pt-1 text-[11px] text-slate-400">{coinciden.length - visibles.length} más · escribe para acotar</li> : null}
       </ul>
     </div>
   );
@@ -898,14 +1104,11 @@ function PorQueSugerido({ rec, anioBase, ajustable }: { rec: Recomendacion; anio
     puntual ? "Obra puntual: lo gastado no se repite, solo se arrastra lo que se debe." : "",
     rec.proyeccion > 0 ? "Gasto fijo (servicios personales): se paga cada mes, por eso se proyecta hasta el cierre del año." : "",
     !puntual && rec.gastado <= 0 ? "No se gastó nada el año anterior." : "",
-    rec.recorte > 0 && !rec.modificado ? "El techo no alcanza para todo: primero se cubre lo que se debe, luego los sueldos y después lo demás." : "",
     sinConfirmar && rec.revision ? MENSAJES_REVISION[rec.revision] : "",
-    sinConfirmar && !rec.aprobable && rec.revision !== "SIN_TECHO" ? "Donde está no hay techo: llévala a un programa con techo para poder confirmarla." : "",
     sinConfirmar && rec.aprobable && rec.necesidad <= 0 ? "Escribe un monto para poder confirmarla." : "",
-    !sinConfirmar && !rec.aprobable ? "No hay techo para este renglón: no se puede aprobar." : "",
     rec.confirmada ? "Confirmada a mano: ya cuenta en los techos." : "",
   ].filter(Boolean);
-  const final = rec.modificado ? { etiqueta: "Modificado a mano", monto: rec.sugerido } : rec.recorte > 0 ? { etiqueta: "= Sugerido", monto: rec.sugerido } : null;
+  const final = rec.modificado ? { etiqueta: "Modificado a mano", monto: rec.sugerido } : null;
 
   return (
     <div role="tooltip" className="pointer-events-none invisible absolute right-0 top-full z-20 mt-1 w-80 rounded-xl border border-slate-200 bg-white p-4 text-left opacity-0 shadow-xl shadow-slate-900/10 transition group-hover/sug:visible group-hover/sug:opacity-100 group-hover/sug:delay-300">
@@ -921,12 +1124,6 @@ function PorQueSugerido({ rec, anioBase, ajustable }: { rec: Recomendacion; anio
           <dt className={final ? "" : "text-slate-700"}>= Calculado</dt>
           <dd className={`tabular-nums ${final ? "" : "text-[#003331]"}`}>{money(rec.calculado)}</dd>
         </div>
-        {rec.recorte > 0 && !rec.modificado ? (
-          <div className="flex justify-between gap-3 text-amber-700">
-            <dt>− Recorte por techo</dt>
-            <dd className="tabular-nums">{money(rec.recorte)}</dd>
-          </div>
-        ) : null}
         {final ? (
           <div className="flex justify-between gap-3 font-semibold text-emerald-800">
             <dt>{final.etiqueta}</dt>
@@ -936,6 +1133,49 @@ function PorQueSugerido({ rec, anioBase, ajustable }: { rec: Recomendacion; anio
       </dl>
       {notas.length ? <ul className="mt-3 space-y-1 text-[11px] leading-4 text-slate-500">{notas.map((nota) => <li key={nota}>{nota}</li>)}</ul> : null}
       {ajustable ? <p className="mt-3 border-t border-slate-100 pt-2 text-[11px] text-slate-400">{["Clic en el monto para cambiarlo", rec.modificado ? "↺ vuelve al cálculo" : "", sinConfirmar ? "✓✓ confirma" : "✓ aprueba"].filter(Boolean).join(" · ")}</p> : null}
+    </div>
+  );
+}
+
+// Búsqueda por código o nombre (cualquier nivel o renglón) y filtros por fuente y tipo de inversión.
+function BarraFiltro({ filtro, onCambiar, opciones, nombresFuente, activo, renglones }: {
+  filtro: FiltroArbol;
+  onCambiar: (filtro: FiltroArbol) => void;
+  opciones: { fuentes: string[]; tipos: string[] };
+  nombresFuente: Map<string, string>;
+  activo: boolean;
+  renglones: number;
+}) {
+  // Lo elegido sigue en la lista aunque deje de existir en el árbol, para poder verlo y quitarlo.
+  const fuentes = filtro.fuente && !opciones.fuentes.includes(filtro.fuente) ? [filtro.fuente, ...opciones.fuentes] : opciones.fuentes;
+  const tipos = filtro.tipo && !opciones.tipos.includes(filtro.tipo) ? [filtro.tipo, ...opciones.tipos] : opciones.tipos;
+  const claseSelect = (elegido: boolean) => `h-8 max-w-56 rounded-lg border px-2 text-xs outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 ${elegido ? "border-emerald-300 bg-emerald-50/60 text-emerald-900" : "border-slate-200 bg-white text-slate-600"}`;
+
+  return (
+    <div role="search" aria-label="Filtrar gastos" className="mb-6 flex flex-wrap items-center gap-2">
+      <label className="relative min-w-[220px] flex-1">
+        <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-slate-400" aria-hidden="true" />
+        <input type="search" value={filtro.texto} onChange={(event) => onCambiar({ ...filtro, texto: event.target.value })}
+          onKeyDown={(event) => { if (event.key === "Escape" && filtro.texto) { event.stopPropagation(); onCambiar({ ...filtro, texto: "" }); } }}
+          placeholder="Buscar programa, obra, objeto del gasto o código…" aria-label="Buscar en los gastos"
+          className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/70 pl-8 pr-3 text-xs outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100" />
+      </label>
+      <select value={filtro.fuente} onChange={(event) => onCambiar({ ...filtro, fuente: event.target.value })} aria-label="Filtrar por fuente" className={claseSelect(Boolean(filtro.fuente))}>
+        <option value="">Todas las fuentes</option>
+        {fuentes.map((fuente) => <option key={fuente} value={fuente}>{nombresFuente.get(fuente) ? `${fuente} · ${nombresFuente.get(fuente)}` : fuente}</option>)}
+      </select>
+      <select value={filtro.tipo} onChange={(event) => onCambiar({ ...filtro, tipo: event.target.value })} aria-label="Filtrar por tipo de inversión" className={claseSelect(Boolean(filtro.tipo))}>
+        <option value="">Todos los tipos</option>
+        {tipos.map((tipo) => <option key={tipo} value={tipo}>Tipo {tipo}</option>)}
+      </select>
+      {activo ? (
+        <>
+          <span role="status" className="text-xs tabular-nums text-slate-400">{renglones} {renglones === 1 ? "renglón" : "renglones"}</span>
+          <button data-shortcut="492" type="button" onClick={() => onCambiar(FILTRO_VACIO)} title="Quitar filtro" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-slate-500 transition hover:bg-slate-100 hover:text-slate-700">
+            <X className="h-3.5 w-3.5" aria-hidden="true" />Limpiar
+          </button>
+        </>
+      ) : null}
     </div>
   );
 }

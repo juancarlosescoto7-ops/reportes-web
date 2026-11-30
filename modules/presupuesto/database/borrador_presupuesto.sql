@@ -243,7 +243,7 @@ create table if not exists public.borrador_presupuesto_ingresos (
 
 create or replace function public.validar_codigo_borrador() returns trigger
 language plpgsql security invoker set search_path=public as $$
-declare v_programa text; v_obra text; v_monto_fuente numeric; v_usado numeric; v_permitido numeric; v_aplica boolean:=false; r record;
+declare v_programa text; v_obra text; v_monto_fuente numeric; v_usado numeric; v_aplica boolean;
 begin
   if not new.activo then new.actualizado_en:=now(); return new; end if;
   perform pg_advisory_xact_lock(hashtext(new.borrador_id::text));
@@ -264,19 +264,12 @@ begin
   end if;
   select coalesce(sum(c.monto),0) into v_usado from public.borrador_codigos_presupuesto c where c.borrador_id=new.borrador_id and c.activo and c.fuente=new.fuente and c.id<>new.id;
   if v_usado+new.monto>v_monto_fuente+0.005 then raise exception 'La fuente % solo dispone de L %.2f.',new.fuente,greatest(v_monto_fuente-v_usado,0); end if;
-  for r in select nivel_aplicacion,id_nivel,porcentaje_tope from public.borrador_presupuesto_topes
+  -- Un techo de programa o de tipo de inversión sin fondos no impide registrar el renglón: el
+  -- control de techos lo muestra sobrepasado. Solo se exige que exista un techo aplicable.
+  select exists(select 1 from public.borrador_presupuesto_topes
     where borrador_id=new.borrador_id and fuente=new.fuente
-      and ((nivel_aplicacion='programa' and id_nivel=v_programa) or (nivel_aplicacion='tipo_inversion' and id_nivel=new.tipo_inversion))
-  loop
-    v_aplica:=true; v_permitido:=round(v_monto_fuente*r.porcentaje_tope/100,2);
-    select coalesce(sum(c.monto),0) into v_usado
-    from public.borrador_codigos_presupuesto c join public.borrador_obras o on o.id=c.obra_id
-    join public.borrador_actividades a on a.id=o.actividad_id join public.borrador_proyectos py on py.id=a.proyecto_id
-    join public.borrador_subprogramas s on s.id=py.subprograma_id join public.borrador_programas p on p.id=s.programa_id
-    where c.borrador_id=new.borrador_id and c.activo and c.fuente=new.fuente and c.id<>new.id
-      and case r.nivel_aplicacion when 'programa' then p.codigo=r.id_nivel when 'tipo_inversion' then c.tipo_inversion=r.id_nivel else false end;
-    if v_usado+new.monto>v_permitido+0.005 then raise exception 'El techo % % de la fuente % solo dispone de L %.2f.',r.nivel_aplicacion,r.id_nivel,new.fuente,greatest(v_permitido-v_usado,0); end if;
-  end loop;
+      and ((nivel_aplicacion='programa' and id_nivel=v_programa) or (nivel_aplicacion='tipo_inversion' and id_nivel=new.tipo_inversion)))
+  into v_aplica;
   if not v_aplica then raise exception 'No existe un techo aplicable para programa %, tipo % y fuente %.',v_programa,new.tipo_inversion,new.fuente; end if;
   return new;
 end $$;

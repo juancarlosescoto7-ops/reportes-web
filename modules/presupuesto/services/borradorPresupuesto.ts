@@ -169,6 +169,15 @@ export async function actualizarNivelBorrador(input: { nivel: NivelBorrador; niv
   }));
 }
 
+// Lleva un nivel (con toda su rama) bajo otro padre, o un renglón a otra obra, con sus montos.
+export async function moverElementoBorrador(input: { nivel: NivelBorrador | "Codigo"; id: string; destinoId: string }) {
+  return parse<{ resultado: string }>(await fetch(endpoint, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accion: "mover", ...input }),
+  }));
+}
+
 export async function eliminarNivelBorrador(input: { nivel: NivelBorrador; nivelId: string }) {
   return parse<{ id: string }>(await fetch(endpoint, {
     method: "DELETE",

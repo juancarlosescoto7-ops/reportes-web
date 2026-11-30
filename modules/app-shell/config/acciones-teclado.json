@@ -2248,22 +2248,15 @@
     "atajo": "limpre"
   },
   {
-    "codigo": "349",
-    "titulo": "Introducción",
-    "modulo": "presupuesto",
-    "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
-    "atajo": "preintro"
-  },
-  {
     "codigo": "350",
-    "titulo": "Ingresos",
+    "titulo": "Ir a los ingresos · I",
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
     "atajo": "preing"
   },
   {
     "codigo": "351",
-    "titulo": "Árbol de egresos",
+    "titulo": "Ir a los gastos · G",
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
     "atajo": "prearb"
@@ -2273,11 +2266,11 @@
     "titulo": "Alternar pantalla completa",
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
-    "atajo": "preamp"
+    "atajo": "altpancom"
   },
   {
     "codigo": "354",
-    "titulo": "Imprimir / PDF",
+    "titulo": "Imprimir / PDF de lo desplegado",
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
     "atajo": "prepdf"
@@ -2947,5 +2940,75 @@
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/ElementosReutilizablesPresupuesto.tsx",
     "atajo": "quipre3"
+  },
+  {
+    "codigo": "491",
+    "titulo": "Quitar filtro",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "quifilpre"
+  },
+  {
+    "codigo": "492",
+    "titulo": "Quitar filtro",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "quifilpre2"
+  },
+  {
+    "codigo": "493",
+    "titulo": "Mover a",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "mov"
+  },
+  {
+    "codigo": "494",
+    "titulo": "Cerrar",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "cerpre4"
+  },
+  {
+    "codigo": "495",
+    "titulo": "Elegir",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorGastosWorkspace.tsx",
+    "atajo": "ele"
+  },
+  {
+    "codigo": "496",
+    "titulo": "Contraer todo",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
+    "atajo": "contod"
+  },
+  {
+    "codigo": "497",
+    "titulo": "Desplegar todo",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
+    "atajo": "destodpre"
+  },
+  {
+    "codigo": "498",
+    "titulo": "Desplegar o contraer fila de la presentación",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
+    "atajo": "desconfilpre"
+  },
+  {
+    "codigo": "499",
+    "titulo": "Ir a la distribución · D",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/PresentacionBorrador.tsx",
+    "atajo": "irdisd"
+  },
+  {
+    "codigo": "500",
+    "titulo": "Desplegar o contraer programa de la distribución",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DistribucionFondos.tsx",
+    "atajo": "desconprodis"
   }
 ]

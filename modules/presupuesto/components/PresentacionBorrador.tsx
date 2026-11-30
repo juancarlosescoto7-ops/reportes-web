@@ -1,23 +1,45 @@
 "use client";
 
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Maximize, Printer } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { Maximize, Printer } from "lucide-react";
-import type { ControlTopeBorrador, RespuestaBorrador } from "@/modules/presupuesto/services/borradorPresupuesto";
-import { construirPresentacionBorrador, numeroPresupuesto, type NodoPresentacion, type PresentacionBorrador as ModeloPresentacion } from "@/modules/presupuesto/domain/presentacion-borrador";
+
+import type { RespuestaBorrador } from "@/modules/presupuesto/services/borradorPresupuesto";
+import { construirPresentacionBorrador, FUENTE_PROPIOS, idsDesplegables, type NodoPresentacion } from "@/modules/presupuesto/domain/presentacion-borrador";
+import { distribuirFondos } from "@/modules/presupuesto/domain/distribucion-fondos";
+import { claseBotonFlotante } from "./BorradorPresupuestoLayout";
+import DistribucionFondos from "./DistribucionFondos";
+import { useTecladoPresentacion } from "./teclado-presentacion";
 import styles from "./PresentacionBorrador.module.css";
 
-const moneda = (value: number | null) => value === null ? "Pendiente" : `L ${value.toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (value: number | null) => value === null ? "Pendiente" : value.toLocaleString("es-HN", { style: "currency", currency: "HNL", minimumFractionDigits: 2 });
+const sangria = (depth: number) => 8 + depth * 22;
+const claseAncla = "rounded-full px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-[#003331] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600";
 
+type Despliegue = { abiertos: Set<string>; alternar: (id: string) => void };
+
+// El borrador tal como se formula (total y árbol), solo de lectura. Se imprime lo que está desplegado.
 export default function PresentacionBorrador({ data }: { data: RespuestaBorrador }) {
   const modelo = useMemo(() => construirPresentacionBorrador(data), [data]);
+  const fondos = useMemo(() => distribuirFondos(modelo.ingresos, modelo.gastos, data.codigos, FUENTE_PROPIOS), [modelo, data.codigos]);
+  // Al abrir se ve lo mismo que en el borrador: cada programa (y fuente) con su primer nivel.
+  const [abiertos, setAbiertos] = useState(() => new Set([...modelo.ingresos, ...modelo.gastos].map((nodo) => nodo.id)));
   const [imprimiendo, setImprimiendo] = useState(false);
   const [error, setError] = useState("");
   const contenedor = useRef<HTMLDivElement>(null);
-  const documento = useRef<HTMLDivElement>(null);
+
+  const alternar = (id: string) => setAbiertos((actual) => {
+    const siguiente = new Set(actual);
+    if (!siguiente.delete(id)) siguiente.add(id);
+    return siguiente;
+  });
 
   function irA(seccion: string) {
-    documento.current?.querySelector(`[data-seccion="${seccion}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const destino = contenedor.current?.querySelector(`[data-seccion="${seccion}"]`);
+    // El teclado continúa desde el inicio de la sección.
+    destino?.querySelector<HTMLElement>("[data-fila]")?.focus({ preventScroll: true });
+    contenedor.current?.setAttribute("data-modo", "teclado");
+    destino?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function imprimir() {
@@ -34,150 +56,117 @@ export default function PresentacionBorrador({ data }: { data: RespuestaBorrador
   }
 
   async function pantallaCompleta() {
+    setError("");
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await contenedor.current?.requestFullscreen();
     } catch { setError("El navegador no permite abrir la presentación en pantalla completa."); }
   }
 
+  // La fila elegida no se pierde de vista cuando cambia lo que hay por encima de ella.
+  function cambiarDespliegue(ids: string[]) {
+    flushSync(() => setAbiertos(new Set(ids)));
+    const elegida = document.activeElement?.closest("[data-fila]");
+    if (elegida && contenedor.current?.contains(elegida)) elegida.scrollIntoView({ block: "center", behavior: "instant" });
+  }
+  const contraerTodo = () => cambiarDespliegue([]);
+  const desplegarTodo = () => cambiarDespliegue(idsDesplegables([...fondos.flatMap((item) => item.programas), ...modelo.ingresos, ...modelo.gastos]));
+
+  useTecladoPresentacion(contenedor, {
+    d: () => irA("distribucion"), i: () => irA("ingresos"), g: () => irA("gastos"),
+    "+": desplegarTodo, "-": contraerTodo, f: () => void pantallaCompleta(),
+  });
+
+  const contenido = (
+    <>
+      <header className="mb-10">
+        <p className="text-xs text-slate-400">Municipalidad de Talanga</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#003331]">Presupuesto {data.borrador?.anio}</h1>
+      </header>
+      <div data-seccion="distribucion" className={`mb-16 scroll-mt-6 ${styles.seccion}`}>
+        <DistribucionFondos fuentes={fondos} abiertos={abiertos} alternar={alternar} />
+      </div>
+      <Seccion id="ingresos" titulo="Total de ingresos" columna="Fuentes" total={modelo.totalIngresos} nodos={modelo.ingresos} vacio="Aún no hay ingresos registrados." abiertos={abiertos} alternar={alternar} />
+      <Seccion id="gastos" titulo="Total de gastos" columna="Programas" total={modelo.totalGastos} nodos={modelo.gastos} vacio="Aún no hay programas registrados." abiertos={abiertos} alternar={alternar} />
+    </>
+  );
+
   return (
-    <div ref={contenedor} className={styles.workspace}>
-      <div className={styles.toolbar}>
-        <nav aria-label="Secciones de la presentación">
-          <button data-shortcut="349" type="button" onClick={() => irA("introduccion")}>Introducción</button>
-          <button data-shortcut="350" type="button" onClick={() => irA("ingresos")}>Ingresos</button>
-          <button data-shortcut="351" type="button" onClick={() => irA("egresos")}>Árbol de egresos</button>
+    <div ref={contenedor}
+      // Se ilumina la fila señalada con el ratón; si no se mueve sobre una, la última elegida. El
+      // desplazamiento por teclado no cuenta como movimiento del ratón.
+      onPointerMove={(event) => {
+        if (event.pointerType !== "mouse" || (!event.movementX && !event.movementY)) return;
+        event.currentTarget.dataset.modo = (event.target as Element).closest("[data-fila]") ? "puntero" : "teclado";
+      }}
+      onPointerLeave={(event) => { event.currentTarget.dataset.modo = "teclado"; }}
+      className={`relative flex h-full min-h-[420px] flex-col overflow-hidden bg-white ${styles.presentacion}`}>
+      {error ? <p role="alert" className="shrink-0 px-4 py-2 text-xs text-rose-700 sm:px-10">{error}</p> : null}
+      {modelo.ramasSinPadre ? <p role="alert" className="shrink-0 px-4 py-2 text-xs text-amber-700 sm:px-10">{modelo.ramasSinPadre} elementos no tienen una rama superior y no aparecen aquí.</p> : null}
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className={`mx-auto w-full max-w-6xl px-4 pb-32 pt-8 sm:px-10 ${styles.hoja}`}>{contenido}</div>
+      </div>
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center px-4">
+        <nav aria-label="Herramientas de la presentación" className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-slate-200/80 bg-white/85 p-1 opacity-60 shadow-lg shadow-slate-900/5 backdrop-blur transition-opacity hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+          <button data-shortcut="499" type="button" onClick={() => irA("distribucion")} title="Ir a la distribución · D" className={claseAncla}>Distribución</button>
+          <button data-shortcut="350" type="button" onClick={() => irA("ingresos")} title="Ir a los ingresos · I" className={claseAncla}>Ingresos</button>
+          <button data-shortcut="351" type="button" onClick={() => irA("gastos")} title="Ir a los gastos · G" className={claseAncla}>Gastos</button>
+          <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
+          <button data-shortcut="496" type="button" onClick={contraerTodo} title="Contraer todo · −" aria-label="Contraer todo" className={claseBotonFlotante}><ChevronsDownUp className="h-4 w-4" aria-hidden="true" /></button>
+          <button data-shortcut="497" type="button" onClick={desplegarTodo} title="Desplegar todo · +" aria-label="Desplegar todo" className={claseBotonFlotante}><ChevronsUpDown className="h-4 w-4" aria-hidden="true" /></button>
+          <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
+          <button data-shortcut="353" type="button" onClick={() => void pantallaCompleta()} title="Alternar pantalla completa · F" aria-label="Alternar pantalla completa" className={claseBotonFlotante}><Maximize className="h-4 w-4" aria-hidden="true" /></button>
+          <button data-shortcut="354" type="button" onClick={imprimir} title="Imprimir / PDF de lo desplegado" aria-label="Imprimir / PDF de lo desplegado" className={claseBotonFlotante}><Printer className="h-4 w-4" aria-hidden="true" /></button>
         </nav>
-        <div className={styles.actions}>
-          <button data-shortcut="353" type="button" onClick={() => void pantallaCompleta()} title="Alternar pantalla completa"><Maximize size={15} aria-hidden="true" />Ampliar</button>
-          <button data-shortcut="354" type="button" onClick={imprimir} className={styles.primary}><Printer size={15} aria-hidden="true" />Imprimir / PDF</button>
-        </div>
       </div>
-      {error ? <p role="alert" className={styles.alert}>{error}</p> : null}
-      <div className={styles.scroller} ref={documento}>
-        <DocumentoPresentacion data={data} modelo={modelo} />
-      </div>
-      {imprimiendo ? createPortal(
-        <div id="borrador-presupuesto-impresion" className={styles.printRoot}>
-          <DocumentoPresentacion data={data} modelo={modelo} />
-        </div>, document.body,
-      ) : null}
+
+      {imprimiendo ? createPortal(<div id="borrador-presupuesto-impresion" className={styles.impresion}>{contenido}</div>, document.body) : null}
     </div>
   );
 }
 
-function DocumentoPresentacion({ data, modelo }: { data: RespuestaBorrador; modelo: ModeloPresentacion }) {
+function Seccion({ id, titulo, columna, total, nodos, vacio, ...despliegue }: Despliegue & { id: string; titulo: string; columna: string; total: number | null; nodos: NodoPresentacion[]; vacio: string }) {
   return (
-    <div className={styles.document}>
-      <section className={`${styles.sheet} ${styles.cover}`} data-seccion="introduccion" aria-label="Introducción">
-        <div className={styles.eyebrow}>Formulación presupuestaria · {data.borrador?.estado.replaceAll("_", " ")}</div>
-        <div className={styles.coverHeading}>
-          <div><p className={styles.kicker}>Borrador municipal</p><h1>Presupuesto<br /><span>{data.borrador?.anio}</span></h1></div>
-          <div className={styles.coverNote}><span>Documento de trabajo</span><strong>Ingresos proyectados<br />y techos presupuestarios</strong></div>
-        </div>
-        <div className={styles.introduction}>
-          <h2>Introducción</h2>
-          <p>Esta presentación expone la propuesta de estructura del presupuesto municipal para el ejercicio {data.borrador?.anio}. Reúne la proyección de ingresos propios por rubro, los ingresos previstos por transferencias del gobierno central y los techos que orientan la distribución de los recursos.</p>
-          <p>El árbol presupuestario organiza los programas, subprogramas, proyectos, actividades, obras y objetos del gasto registrados en el borrador. Los techos se presentan como límites de planificación; la asignación de montos a las partidas se desarrollará en la formulación detallada.</p>
-        </div>
-        <div className={styles.steps}>
-          <div><span>01</span><strong>Ingresos</strong><p>Recursos propios y transferencias previstas.</p></div>
-          <div><span>02</span><strong>Árbol de egresos</strong><p>Funcionamiento e inversión en una estructura común.</p></div>
-          <div><span>Dentro del árbol</span><strong>Techos y programas</strong><p>Límites compartidos por grupo y transferencias por programa.</p></div>
-        </div>
-        <p className={styles.caption}>Cifras en lempiras (L). Información del borrador {data.borrador?.anio}; los valores pendientes se identifican expresamente.</p>
-      </section>
-
-      <section className={styles.sheet} data-seccion="ingresos" aria-label="Resumen de ingresos">
-        <Encabezado numero="01" titulo="Resumen de ingresos" detalle="Proyección de recursos para financiar el presupuesto municipal." />
-        <div className={styles.metrics}>
-          <Metrica label="Ingresos propios" value={modelo.propios} detalle={`${modelo.ingresos.length} rubros registrados`} />
-          <Metrica label="Transferencias del gobierno central" value={modelo.transferencias} detalle="Proyección registrada en el borrador" />
-          <Metrica label="Total propios + transferencias" value={modelo.total} detalle="Suma de las dos fuentes presentadas" principal />
-        </div>
-        <div className={styles.tableHeading}><h3>Ingresos propios por rubro</h3><span>Fuente 15-013-01</span></div>
-        {modelo.ingresos.length ? <table className={styles.incomeTable}>
-          <thead><tr><th scope="col">Código SAFT</th><th scope="col">Nombre del rubro</th><th scope="col">Proyección</th></tr></thead>
-          <tbody>{modelo.ingresos.map((rubro) => <tr key={rubro.codigo}><td>{rubro.codigo}</td><td>{rubro.nombre}</td><td>{moneda(rubro.monto)}</td></tr>)}</tbody>
-          <tfoot><tr><th colSpan={2} scope="row">Total de ingresos propios</th><td>{moneda(modelo.propios)}</td></tr></tfoot>
-        </table> : <p className={styles.empty}>Todavía no se han registrado proyecciones de ingresos propios.</p>}
-        {modelo.sinProyeccion ? <p className={styles.caption}>{modelo.sinProyeccion} rubros del catálogo aún no tienen una proyección en este borrador y no se incluyen en el total.</p> : null}
-        <div className={styles.transfer}>
-          <div><p className={styles.kicker}>Transferencias del gobierno central</p><h3>Fuente 11-001-01</h3><p>Base de ingresos registrada para calcular los techos de transferencias del borrador.</p></div>
-          <strong>{moneda(modelo.transferencias)}</strong>
-        </div>
-        {modelo.otrasFuentes.length ? <aside className={styles.note}><strong>Otras fuentes registradas</strong><p>Se muestran por separado y no se suman al total de propios y transferencias.</p>{modelo.otrasFuentes.map((fuente) => <p key={fuente.id}>{fuente.fuente} · {fuente.nombre_fuente || "Sin nombre"}: <strong>{moneda(numeroPresupuesto(fuente.monto_base))}</strong></p>)}</aside> : null}
-      </section>
-
-      <section className={`${styles.sheet} ${styles.budgetTree}`} data-seccion="egresos" aria-label="Árbol presupuestario de egresos">
-        <Encabezado numero="02" titulo="Árbol presupuestario de egresos" detalle="Una estructura común de programas, con los techos de financiamiento en el nivel que les corresponde." />
-        <LeyendaArbol tieneAsignaciones={modelo.tieneAsignaciones} />
-        <div className={styles.budgetRoot}><span>Presupuesto de egresos {data.borrador?.anio}</span><small>Estructura en formulación</small></div>
-        <ul className={styles.groupBranches}>
-          <li className={styles.budgetGroup}>
-            <div className={styles.groupNode}>
-              <div className={styles.groupTitle}><h3>Funcionamiento</h3><span>Programas 1–6</span></div>
-              <div className={styles.ceilings}>{modelo.techosFuncionamiento.map((item) => <Techo key={item.fuente} {...item} compartido />)}</div>
-              <p className={styles.groupCaption}>Techos compartidos por todos los programas de esta rama.</p>
-            </div>
-            <ul className={styles.programBranches}>
-              {modelo.funcionamiento.length ? modelo.funcionamiento.map((programa) => <Programa key={programa.id} programa={programa} techo={modelo.techosPrograma.get(programa.id) ?? null} baseTransferencias={modelo.transferencias} />) : <li className={styles.empty}>Sin programas de funcionamiento registrados.</li>}
-            </ul>
-          </li>
-          <li className={styles.budgetGroup}>
-            <div className={styles.groupNode}>
-              <div className={styles.groupTitle}><h3>Inversión</h3><span>Programas 11–16</span></div>
-              <Techo {...modelo.techoInversionPropios} compartido />
-              <p className={styles.groupCaption}>Fondos propios compartidos por esta rama. Transferencias específicas sobre cada programa.</p>
-            </div>
-            <ul className={styles.programBranches}>
-              {modelo.inversion.length ? modelo.inversion.map((programa) => <Programa key={programa.id} programa={programa} techo={modelo.techosPrograma.get(programa.id) ?? null} baseTransferencias={modelo.transferencias} mostrarTecho />) : <li className={styles.empty}>Sin programas de inversión registrados.</li>}
-            </ul>
-          </li>
-          {modelo.otros.length ? <li className={styles.budgetGroup}>
-            <div className={styles.groupNode}><div className={styles.groupTitle}><h3>Otros programas</h3></div><p className={styles.groupCaption}>Programas fuera de los grupos 1–6 y 11–16.</p></div>
-            <ul className={styles.programBranches}>{modelo.otros.map((programa) => <Programa key={programa.id} programa={programa} techo={modelo.techosPrograma.get(programa.id) ?? null} baseTransferencias={modelo.transferencias} />)}</ul>
-          </li> : null}
-        </ul>
-      </section>
-      {modelo.ramasSinPadre ? <p role="alert" className={styles.alert}>Hay {modelo.ramasSinPadre} elementos sin una rama superior disponible. Revisa la estructura del borrador para incluirlos en el árbol.</p> : null}
-      <footer className={styles.footer}>Borrador de presupuesto {data.borrador?.anio} · Proyecciones de ingresos y techos de planificación · Cifras en lempiras</footer>
+    <div data-seccion={id} className={`mb-16 scroll-mt-6 ${styles.seccion}`}>
+      <p className="text-xs text-slate-400">{titulo}</p>
+      <p className="mb-8 mt-1 text-4xl font-semibold tracking-tight tabular-nums text-[#003331]">{money(total)}</p>
+      <div className="flex justify-between border-b border-slate-100 px-2 pb-2 text-[11px] text-slate-400"><span>{columna}</span><span>Monto</span></div>
+      <div className={`mt-2 ${styles.arbol}`}>
+        {nodos.length ? nodos.map((nodo) => <Fila key={nodo.id} nodo={nodo} depth={0} {...despliegue} />) : <p className="py-16 text-center text-sm text-slate-400">{vacio}</p>}
+      </div>
     </div>
   );
 }
 
-function Encabezado({ numero, titulo, detalle }: { numero: string; titulo: string; detalle: string }) {
-  return <header className={styles.heading}><span>{numero}</span><div><h2>{titulo}</h2><p>{detalle}</p></div></header>;
+function claseNombre(depth: number, esHoja: boolean) {
+  if (depth === 0) return "text-[15px] font-semibold text-slate-900";
+  if (esHoja) return "text-sm text-slate-600";
+  return depth === 1 ? "text-sm font-medium text-slate-800" : "text-sm text-slate-700";
 }
 
-function Metrica({ label, value, detalle, principal }: { label: string; value: number | null; detalle: string; principal?: boolean }) {
-  return <div className={`${styles.metric} ${principal ? styles.metricPrimary : ""}`}><p>{label}</p><strong>{moneda(value)}</strong><span>{detalle}</span></div>;
-}
-
-function Techo({ titulo, fuente, base, techo, compartido }: { titulo: string; fuente: string; base: number | null; techo: ControlTopeBorrador | null; compartido?: boolean }) {
-  const porcentaje = numeroPresupuesto(techo?.porcentaje_tope);
-  const monto = base === null ? null : numeroPresupuesto(techo?.monto_permitido);
-  return <div className={`${styles.ceiling} ${fuente === "15-013-01" ? styles.ownCeiling : styles.transferCeiling}`}>
-    <div className={styles.ceilingTop}><span>{compartido ? "Techo compartido" : "Techo del programa"}</span><span>Fuente {fuente}</span></div>
-    <h3>{titulo}</h3><strong className={styles.ceilingAmount}>{moneda(monto)}</strong>
-    <p>{!techo ? "Techo no configurado en el borrador." : base === null ? "Proyección de ingresos pendiente." : porcentaje === null ? "Porcentaje no disponible." : `${porcentaje.toLocaleString("es-HN", { maximumFractionDigits: 2 })}% de ${moneda(numeroPresupuesto(techo.monto_fuente))}`}</p>
-  </div>;
-}
-
-function LeyendaArbol({ tieneAsignaciones }: { tieneAsignaciones: boolean }) {
-  return <div className={styles.treeLegend}><strong>Árbol presupuestario · Estructura sin montos de partidas</strong><p>Programa → Subprograma → Proyecto → Actividad → Obra → Objeto del gasto</p>{tieneAsignaciones ? <p>El borrador ya tiene algunas asignaciones. Esta presentación muestra únicamente la estructura y los techos.</p> : <p>Las partidas aún están pendientes de asignación; los techos indican los límites para formularlas.</p>}</div>;
-}
-
-function Programa({ programa, techo, baseTransferencias, mostrarTecho }: { programa: NodoPresentacion; techo: ControlTopeBorrador | null; baseTransferencias: number | null; mostrarTecho?: boolean }) {
-  return <li className={styles.program}>
-    {mostrarTecho || techo ? <div className={styles.programHeader}><Techo titulo={`Transferencias · Programa ${programa.codigo}`} fuente="11-001-01" base={baseTransferencias} techo={techo} /></div> : null}
-    <details open className={styles.programDetails}>
-      <summary className={styles.programTitle}><span className={styles.disclosure} aria-hidden="true" /><span>Programa {programa.codigo}</span><strong>{programa.nombre}</strong></summary>
-      {programa.hijos.length ? <ul className={styles.tree}>{programa.hijos.map((nodo) => <Rama key={nodo.id} nodo={nodo} />)}</ul> : <p className={styles.empty}>Este programa aún no tiene subprogramas registrados.</p>}
-    </details>
-  </li>;
-}
-
-function Rama({ nodo }: { nodo: NodoPresentacion }) {
-  return <li><div className={styles.treeRow}><span className={styles.level}>{nodo.nivel}</span><code>{nodo.codigo}</code><span>{nodo.nombre}</span></div>{nodo.hijos.length ? <ul>{nodo.hijos.map((hijo) => <Rama key={hijo.id} nodo={hijo} />)}</ul> : null}</li>;
+function Fila({ nodo, depth, ...despliegue }: Despliegue & { nodo: NodoPresentacion; depth: number }) {
+  const { abiertos, alternar } = despliegue;
+  const desplegable = nodo.hijos.length > 0;
+  const open = desplegable && abiertos.has(nodo.id);
+  const Icono = open ? ChevronDown : ChevronRight;
+  const clase = `flex w-full scroll-mb-24 scroll-mt-4 items-center gap-x-4 pr-2 text-left ${depth === 0 ? "min-h-12" : "min-h-10"} ${styles.fila} ${open ? styles.filaAbierta : ""}`;
+  const contenido = (
+    <>
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 sm:flex-nowrap">
+        <span className={`grid h-6 w-6 shrink-0 place-items-center text-slate-300 ${styles.flecha}`} aria-hidden="true">{desplegable ? <Icono className="h-4 w-4" /> : null}</span>
+        {nodo.codigo ? <span className={`shrink-0 font-mono text-[11px] tabular-nums text-slate-400 ${styles.codigo}`}>{nodo.codigo}</span> : null}
+        <span className={`min-w-0 ${styles.nombre} ${claseNombre(depth, !desplegable)}`}>{nodo.nombre}</span>
+      </span>
+      <span className={`shrink-0 whitespace-nowrap tabular-nums ${styles.monto} ${depth === 0 ? "text-[15px] font-semibold text-[#003331]" : "text-sm text-slate-600"}`}>{money(nodo.monto)}</span>
+    </>
+  );
+  return (
+    <div data-rama data-nivel={nodo.nivel} className={styles.rama}>
+      {desplegable
+        ? <button data-shortcut="498" type="button" data-fila={nodo.id} data-principal={depth === 0 ? "" : undefined} data-shortcut-label="Desplegar o contraer fila de la presentación" aria-expanded={open} onClick={(event) => { event.currentTarget.focus(); alternar(nodo.id); }} className={clase} style={{ paddingLeft: sangria(depth) }}>{contenido}</button>
+        : <div data-fila={nodo.id} data-principal={depth === 0 ? "" : undefined} tabIndex={-1} className={clase} style={{ paddingLeft: sangria(depth) }}>{contenido}</div>}
+      {open ? <div className={styles.hijos}><span className={styles.guia} style={{ left: sangria(depth) + 11 }} aria-hidden="true" />{nodo.hijos.map((hijo) => <Fila key={hijo.id} nodo={hijo} depth={depth + 1} {...despliegue} />)}</div> : null}
+    </div>
+  );
 }

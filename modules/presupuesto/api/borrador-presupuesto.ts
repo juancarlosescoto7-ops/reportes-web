@@ -256,6 +256,24 @@ export async function PATCH(request: NextRequest) {
       ? jsonWithCookies(session.context, { id: data })
       : jsonWithCookies(session.context, { error: errorMessage(data, "No se pudo editar el nivel.") }, { status: response.status });
   }
+  if (clean(body.accion) === "mover") {
+    // Un nivel (subprograma a obra) bajo otro padre, o un renglón (Codigo) a otra obra.
+    const nivel = clean(body.nivel);
+    const id = clean(body.id);
+    const destinoId = clean(body.destinoId);
+    const esRenglon = nivel === "Codigo";
+    if ((!esRenglon && (!Object.hasOwn(LEVEL_RPC, nivel) || nivel === "Programa")) || !id || !destinoId) {
+      return jsonWithCookies(session.context, { error: "Debe indicar qué mover y a dónde." }, { status: 400 });
+    }
+    const response = await supabaseRest(session.context, esRenglon ? "rpc/mover_codigo_borrador" : "rpc/mover_nivel_borrador", {
+      method: "POST",
+      body: JSON.stringify(esRenglon ? { p_codigo_id: id, p_obra_id: destinoId } : { p_nivel: nivel, p_nivel_id: id, p_padre_id: destinoId }),
+    });
+    const data = await readSupabaseJson(response);
+    return response.ok
+      ? jsonWithCookies(session.context, { resultado: data })
+      : jsonWithCookies(session.context, { error: errorMessage(data, "No se pudo mover.") }, { status: response.status });
+  }
   const codigoId = clean(body.codigoId);
   const monto = parseAmount(body.monto);
   if (!codigoId || monto === null) {

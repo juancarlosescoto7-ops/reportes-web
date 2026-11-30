@@ -1,7 +1,7 @@
 import type { RespuestaBorrador } from "@/modules/presupuesto/services/borradorPresupuesto";
 
 // Motor de sugerencias del borrador: analiza el ejercicio base renglón por renglón
-// y reparte lo necesario contra los techos que siguen disponibles en el borrador.
+// y sugiere lo que se necesita. Los techos no lo limitan: solo se muestra cuánto consumiría cada uno.
 
 export type NivelEstructura = "Programa" | "SubPrograma" | "Proyecto" | "Actividad" | "Obra";
 export const NIVELES_ESTRUCTURA: NivelEstructura[] = ["Programa", "SubPrograma", "Proyecto", "Actividad", "Obra"];
@@ -41,7 +41,7 @@ export type ParametrosAnalisis = {
 };
 
 export type Tendencia = "ALZA" | "BAJA" | "ESTABLE" | "NUEVO";
-export type EstadoRecomendacion = "APROBADO" | "SUGERIDO" | "RECORTADO" | "SIN_TECHO" | "EXCLUIDO" | "SIN_NECESIDAD" | "POR_CONFIRMAR";
+export type EstadoRecomendacion = "APROBADO" | "SUGERIDO" | "EXCLUIDO" | "SIN_NECESIDAD" | "POR_CONFIRMAR";
 
 /**
  * Renglones que la fórmula no puede decidir sola y quedan «por revisar» al final del árbol. No
@@ -49,15 +49,13 @@ export type EstadoRecomendacion = "APROBADO" | "SUGERIDO" | "RECORTADO" | "SIN_T
  * - POR_DEFINIR: no se sabe si se repite cada año.
  * - PUNTUAL: obra puntual ya ejecutada y sin deuda (al confirmarla se repite lo gastado).
  * - SIN_GASTO: tenía presupuesto pero no se gastó nada ni se debe.
- * - SIN_TECHO: su programa no tiene techo en el borrador (hay que unirla a uno que sí tenga).
  */
-export type MotivoRevision = "POR_DEFINIR" | "PUNTUAL" | "SIN_GASTO" | "SIN_TECHO";
+export type MotivoRevision = "POR_DEFINIR" | "PUNTUAL" | "SIN_GASTO";
 
 export const MENSAJES_REVISION: Record<MotivoRevision, string> = {
   POR_DEFINIR: "Por revisar: no se sabe si se repite cada año. No cuenta en los techos hasta confirmarla.",
   PUNTUAL: "Por revisar: es una obra puntual ya ejecutada. Si se vuelve a hacer, confírmala y se sugiere lo gastado.",
   SIN_GASTO: "Por revisar: tenía presupuesto pero no se gastó nada. Escribe un monto y confírmala si se necesita.",
-  SIN_TECHO: "Por revisar: su programa no tiene techo en el borrador. Únela a un programa con techo para poder confirmarla.",
 };
 
 export type Recomendacion = {
@@ -86,10 +84,9 @@ export type Recomendacion = {
   necesidad: number;
   /** Lo que calculó la fórmula, antes de cualquier modificación a mano. */
   calculado: number;
-  /** El monto sugerido se cambió a mano: se respeta tal cual, sin recortes. */
+  /** El monto sugerido se cambió a mano: se respeta tal cual. */
   modificado: boolean;
   sugerido: number;
-  recorte: number;
   techos: string[];
   aprobable: boolean;
   aprobado: { id: string; monto: number } | null;
@@ -124,12 +121,11 @@ export type ResultadoAnalisis = {
   avanceAnio: number;
 };
 // ---------------------------------------------------------------------------
-// Utilidades numéricas: todo se reparte en centavos para no exceder techos.
+// Utilidades numéricas: los montos se calculan en centavos.
 
 const centavos = (valor: number) => Math.round(valor * 100);
 const lempiras = (cent: number) => cent / 100;
 const aLempiraEntero = (cent: number) => Math.round(cent / 100) * 100;
-const pisoLempira = (cent: number) => Math.floor(cent / 100) * 100;
 
 function numero(value: unknown) {
   if (value === null || value === undefined || value === "") return 0;
@@ -384,8 +380,6 @@ function analizarBase(renglon: Renglon2026, avance: number) {
 // ---------------------------------------------------------------------------
 // Análisis completo.
 
-type Componente = { rec: Recomendacion; monto: number; prioridad: number; asignado: number };
-
 export function analizarRecomendaciones(input: {
   renglones: Renglon2026[];
   compromisos: CompromisoPendiente[];
@@ -435,7 +429,6 @@ export function analizarRecomendaciones(input: {
   }
 
   const recomendaciones: Recomendacion[] = [];
-  const componentes: Componente[] = [];
 
   for (const renglon of renglones) {
     // La clasificación y los montos salen del renglón original; solo la ubicación cambia si se movió.
@@ -453,23 +446,23 @@ export function analizarRecomendaciones(input: {
     const techosEn = (ubic: Ubicacion, ruta: NodoRuta[]) => {
       const codigo = ubic.pasos[0]?.existente?.codigo ?? ruta[0]?.codigo ?? "";
       const programa = codigo ? normalizarPrograma(codigo) : "";
-      const claves = [`${renglon.fuente}|programa|${programa}`, `${renglon.fuente}|tipo_inversion|${renglon.tipo}`].filter((clave) => techos.has(clave));
-      return { codigoPrograma: codigo, clavesTecho: claves, tieneTecho: claves.length > 0 && techos.has(`${renglon.fuente}|fuente|${renglon.fuente}`) };
+      return [
+        `${renglon.fuente}|programa|${programa}`,
+        `${renglon.fuente}|tipo_inversion|${renglon.tipo}`,
+        `${renglon.fuente}|fuente|${renglon.fuente}`,
+      ].filter((clave) => techos.has(clave));
     };
-    const { codigoPrograma, clavesTecho, tieneTecho } = techosEn(ubicacion, destino.ruta);
-    const claveFuente = `${renglon.fuente}|fuente|${renglon.fuente}`;
-    const aprobable = destino.ruta.length === NIVELES_ESTRUCTURA.length && tieneTecho;
+    // Los techos no limitan ni bloquean: solo se lleva la cuenta de cuánto consumiría cada uno.
+    const clavesTecho = techosEn(ubicacion, destino.ruta);
+    const aprobable = destino.ruta.length === NIVELES_ESTRUCTURA.length;
 
-    // Por revisar: se decide con el lugar original, para que llevarla a otro programa no la confirme sola.
-    const tieneTechoOriginal = reubicado ? techosEn(ubicarRenglon(renglon, indice), renglon.ruta).tieneTecho : tieneTecho;
     const cxpCent = aLempiraEntero(centavos(cxpPendiente));
     const hayAlgo = analisis.gastado > 0 || cxpCent > 0 || renglon.vigente > 0;
     const revision: MotivoRevision | null = renglon.ruta.length !== NIVELES_ESTRUCTURA.length || !hayAlgo ? null
-      : !tieneTechoOriginal ? "SIN_TECHO"
-        : analisis.gastado <= 0 && cxpCent === 0 ? "SIN_GASTO"
-          : clasif.clasificacion === "PUNTUAL" && cxpCent === 0 ? "PUNTUAL"
-            : clasif.clasificacion === "POR_DEFINIR" ? "POR_DEFINIR" : null;
-    const confirmada = Boolean(revision && confirmadas[renglon.codigo] && aprobable);
+      : analisis.gastado <= 0 && cxpCent === 0 ? "SIN_GASTO"
+        : clasif.clasificacion === "PUNTUAL" && cxpCent === 0 ? "PUNTUAL"
+          : clasif.clasificacion === "POR_DEFINIR" ? "POR_DEFINIR" : null;
+    const confirmada = Boolean(revision && confirmadas[renglon.codigo]);
 
     // Una puntual por revisar propone repetir lo gastado (solo cuenta si se confirma).
     const incluida = clasif.clasificacion !== "PUNTUAL" || revision === "PUNTUAL";
@@ -492,7 +485,7 @@ export function analizarRecomendaciones(input: {
       cxpCent ? "lo que se debe" : "",
     ].filter(Boolean);
     if (calculadoCent > 0) explicacion.push(`Sugerido: ${partes.join(" + ") || "lo gastado"} = ${formato(lempiras(calculadoCent))}.`);
-    if (modificado) explicacion.push(`Modificado a mano: ${formato(lempiras(necesidadCent))}. Se respeta tal cual, sin recortes.`);
+    if (modificado) explicacion.push(`Modificado a mano: ${formato(lempiras(necesidadCent))}.`);
 
     const rec: Recomendacion = {
       codigo: renglon.codigo,
@@ -519,8 +512,7 @@ export function analizarRecomendaciones(input: {
       calculado: lempiras(calculadoCent),
       modificado,
       sugerido: 0,
-      recorte: 0,
-      techos: tieneTecho ? [...clavesTecho, claveFuente] : [],
+      techos: clavesTecho,
       aprobable,
       aprobado,
       reubicacion: reubicado ? { clave: reubicado.clave, profundidad: reubicado.profundidad } : null,
@@ -542,70 +534,16 @@ export function analizarRecomendaciones(input: {
       continue;
     }
     if (confirmada) rec.explicacion.push("Confirmada a mano: ya se sugiere y cuenta en los techos.");
-    if (!tieneTecho) {
-      rec.estado = necesidadCent > 0 ? "SIN_TECHO" : incluida ? "SIN_NECESIDAD" : "EXCLUIDO";
-      if (necesidadCent > 0) rec.explicacion.push(`No existe techo configurado para la fuente ${renglon.fuente}, programa ${codigoPrograma || "?"} y tipo ${renglon.tipo}; no se puede aprobar.`);
-      continue;
-    }
-    for (const clave of rec.techos) techos.get(clave)!.necesidad += lempiras(necesidadCent);
-    if (modificado) {
-      if (necesidadCent > 0) componentes.push({ rec, monto: necesidadCent, prioridad: 0, asignado: 0 });
-      rec.estado = necesidadCent > 0 ? "SUGERIDO" : "SIN_NECESIDAD";
-      continue;
-    }
-    if (cxpCent > 0) componentes.push({ rec, monto: cxpCent, prioridad: 1, asignado: 0 });
-    const propio = necesidadCent - cxpCent;
-    if (propio > 0) {
-      const prioridad = categoria === "FUNCIONAMIENTO" ? (renglon.objeto.startsWith("1") ? 2 : 3) : 4;
-      componentes.push({ rec, monto: propio, prioridad, asignado: 0 });
-    }
-    rec.estado = necesidadCent > 0 ? "SUGERIDO" : incluida ? "SIN_NECESIDAD" : "EXCLUIDO";
-  }
-
-  // Reparto por prioridad: montos modificados a mano (enteros, aunque excedan) → CxP → servicios
-  // personales → resto de funcionamiento → inversión. Dentro de cada prioridad, si un techo no
-  // alcanza, se recorta en proporción.
-  for (const prioridad of [0, 1, 2, 3, 4]) {
-    const grupo = componentes.filter((componente) => componente.prioridad === prioridad);
-    if (!grupo.length) continue;
-    if (prioridad === 0) {
-      for (const componente of grupo) {
-        componente.asignado = componente.monto;
-        for (const clave of componente.rec.techos) techos.get(clave)!.restante -= componente.monto;
-      }
-      continue;
-    }
-    const demanda = new Map<string, number>();
-    for (const componente of grupo) {
-      for (const clave of componente.rec.techos) demanda.set(clave, (demanda.get(clave) ?? 0) + componente.monto);
-    }
-    for (const componente of grupo) {
-      let factor = 1;
-      for (const clave of componente.rec.techos) {
-        const restante = Math.max(0, techos.get(clave)!.restante);
-        const total = demanda.get(clave)!;
-        if (total > restante) factor = Math.min(factor, restante / total);
-      }
-      componente.asignado = factor >= 1 ? componente.monto : pisoLempira(componente.monto * factor);
-    }
-    for (const componente of grupo) {
-      for (const clave of componente.rec.techos) techos.get(clave)!.restante -= componente.asignado;
-    }
-  }
-
-  for (const componente of componentes) {
-    componente.rec.sugerido += lempiras(componente.asignado);
-    componente.rec.recorte += lempiras(componente.monto - componente.asignado);
-  }
-  for (const rec of recomendaciones) {
-    rec.sugerido = Math.round(rec.sugerido * 100) / 100;
-    rec.recorte = Math.round(rec.recorte * 100) / 100;
-    if (rec.estado === "SUGERIDO" && rec.recorte > 0) {
-      rec.estado = "RECORTADO";
-      rec.explicacion.push(`Los techos disponibles no alcanzan: se recortan ${formato(rec.recorte)} y se sugiere ${formato(rec.sugerido)}.`);
-    }
-    if (rec.estado === "SUGERIDO" || rec.estado === "RECORTADO") {
-      for (const clave of rec.techos) techos.get(clave)!.sugerido += rec.sugerido;
+    // Se sugiere todo lo que se necesita, aunque exceda los techos: el panel de techos muestra en
+    // rojo lo que quedaría sobrepasado.
+    rec.sugerido = lempiras(necesidadCent);
+    rec.estado = necesidadCent > 0 ? "SUGERIDO" : incluida || modificado ? "SIN_NECESIDAD" : "EXCLUIDO";
+    if (necesidadCent <= 0) continue;
+    for (const clave of rec.techos) {
+      const techo = techos.get(clave)!;
+      techo.necesidad += rec.sugerido;
+      techo.sugerido += rec.sugerido;
+      techo.restante -= necesidadCent;
     }
   }
   const techosLista = [...techos.values()].map(({ restante, ...techo }) => ({

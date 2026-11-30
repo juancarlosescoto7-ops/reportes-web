@@ -134,7 +134,7 @@ test("la inversión se sugiere por lo gastado, no por lo asignado", () => {
   assert.equal(rec.sugerido, 10_000);
 });
 
-test("reparte por prioridad y recorta en proporción cuando el techo no alcanza", () => {
+test("los techos no recortan: se sugiere todo lo necesario y el techo queda sobrepasado", () => {
   const renglones = normalizarRenglones2026([
     fila("01 01 00 00 00", NOMBRES_ADMIN, "11100", "11-001-01", "10", { inicial: 600, ejecutado: 600 }),
     fila("01 01 00 00 00", NOMBRES_ADMIN, "21100", "11-001-01", "10", { inicial: 300, ejecutado: 300 }),
@@ -143,12 +143,12 @@ test("reparte por prioridad y recorta en proporción cuando el techo no alcanza"
   const resultado = analizarRecomendaciones({ renglones, compromisos: [], borrador: borrador({ funcionamiento: 800 }), parametros });
   const [personal, energia, alquiler] = resultado.recomendaciones;
   assert.equal(personal.sugerido, 600);
-  assert.equal(energia.sugerido, 100);
-  assert.equal(alquiler.sugerido, 100);
-  assert.equal(energia.estado, "RECORTADO");
+  assert.equal(energia.sugerido, 300);
+  assert.equal(alquiler.sugerido, 300);
+  assert.equal(energia.estado, "SUGERIDO");
   const techo = resultado.techos.find((item) => item.nivel === "tipo_inversion");
-  assert.equal(techo.quedaria, 0);
-  assert.ok(resultado.recomendaciones.reduce((total, rec) => total + rec.sugerido, 0) <= 800);
+  assert.equal(techo.sugerido, 1_200);
+  assert.equal(techo.quedaria, -400);
 });
 
 test("lo aprobado en el borrador se descuenta y no se vuelve a sugerir", () => {
@@ -162,7 +162,8 @@ test("lo aprobado en el borrador se descuenta y no se vuelve a sugerir", () => {
   const resultado = analizarRecomendaciones({ renglones, compromisos: [], borrador: datos, parametros });
   assert.equal(resultado.recomendaciones[0].estado, "APROBADO");
   assert.equal(resultado.recomendaciones[0].aprobado.id, "c1");
-  assert.equal(resultado.recomendaciones[1].sugerido, 400);
+  assert.equal(resultado.recomendaciones[1].sugerido, 600);
+  assert.equal(resultado.techos.find((item) => item.nivel === "tipo_inversion").quedaria, -200);
 });
 
 test("ubica las sugerencias bajo los niveles ya creados aunque su numeración sea distinta", () => {
@@ -259,19 +260,19 @@ test("los niveles nuevos siguen la numeración del borrador", () => {
   assert.equal(siguienteFragmento([], { nivel: "Programa", codigo: "12", fragmento: "12", nombre: "Nuevo" }), "12");
 });
 
-test("sin techo aplicable no se puede aprobar", () => {
+test("sin techo de programa se sugiere y se puede aprobar igual", () => {
   const renglones = normalizarRenglones2026([
     fila("12 01 01 01 01", ["Otro", "Sub", "Mantenimiento de red", "Act", "Obra"], "35100", "11-001-01", "20", { inicial: 100, ejecutado: 100 }),
   ], 2026);
-  const [rec] = analizarRecomendaciones({ renglones, compromisos: [], borrador: borrador(), parametros }).recomendaciones;
-  // Queda por revisar: hay que llevarla a un programa con techo; aunque se confirme, no cuenta.
-  assert.equal(rec.revision, "SIN_TECHO");
-  assert.equal(rec.estado, "POR_CONFIRMAR");
-  assert.equal(rec.aprobable, false);
-  assert.equal(rec.sugerido, 0);
-  const confirmada = analizarRecomendaciones({ renglones, compromisos: [], borrador: borrador(), parametros, confirmadas: { [renglones[0].codigo]: true } }).recomendaciones[0];
-  assert.equal(confirmada.confirmada, false);
-  assert.equal(confirmada.sugerido, 0);
+  const { recomendaciones, techos } = analizarRecomendaciones({ renglones, compromisos: [], borrador: borrador(), parametros });
+  const [rec] = recomendaciones;
+  assert.equal(rec.revision, null);
+  assert.equal(rec.estado, "SUGERIDO");
+  assert.equal(rec.aprobable, true);
+  assert.equal(rec.sugerido, 100);
+  // Solo cuenta en el techo que sí existe: el de la fuente.
+  assert.deepEqual(rec.techos, ["11-001-01|fuente|11-001-01"]);
+  assert.equal(techos.find((item) => item.nivel === "fuente").sugerido, 100);
 });
 
 test("sueldos y salarios (gasto fijo) suman a lo gastado la proyección de los meses que faltan", () => {
@@ -299,7 +300,7 @@ test("los gastos variables no se proyectan: se sugiere lo gastado", () => {
   assert.ok(!rec.explicacion.some((linea) => linea.startsWith("Gasto fijo")));
 });
 
-test("un monto sugerido modificado a mano se respeta tal cual y descuenta el techo antes que el resto", () => {
+test("un monto sugerido modificado a mano se respeta tal cual y los demás no se recortan", () => {
   const renglones = normalizarRenglones2026([
     fila("01 01 00 00 00", NOMBRES_ADMIN, "11100", "11-001-01", "10", { inicial: 600, ejecutado: 600 }),
     fila("01 01 00 00 00", NOMBRES_ADMIN, "21100", "11-001-01", "10", { inicial: 300, ejecutado: 300 }),
@@ -310,10 +311,8 @@ test("un monto sugerido modificado a mano se respeta tal cual y descuenta el tec
   assert.equal(energia.modificado, true);
   assert.equal(energia.calculado, 300);
   assert.equal(energia.sugerido, 500);
-  assert.equal(energia.recorte, 0);
-  // Lo modificado va primero; los sueldos se recortan a lo que queda.
-  assert.equal(personal.sugerido, 300);
-  assert.equal(resultado.techos.find((item) => item.nivel === "tipo_inversion").quedaria, 0);
+  assert.equal(personal.sugerido, 600);
+  assert.equal(resultado.techos.find((item) => item.nivel === "tipo_inversion").quedaria, -300);
 });
 
 test("un monto modificado que excede el techo no se recorta: el techo queda en negativo", () => {
@@ -459,18 +458,15 @@ test("sin gasto queda por revisar con propuesta cero; con un monto a mano y conf
   assert.equal(confirmada.sugerido, 2_000);
 });
 
-test("una sin techo llevada a un programa con techo sigue por revisar hasta confirmarla", () => {
+test("una sugerencia llevada a un programa con techo pasa a contar en ese techo", () => {
   const renglones = normalizarRenglones2026([
     fila("12 01 01 01 01", ["Otro", "Sub", "Mantenimiento de red", "Act", "Obra"], "35100", "11-001-01", "20", { inicial: 100, ejecutado: 100 }),
   ], 2026);
   const reubicaciones = { "Programa|12": { nivel: "Programa", id: "p11" } };
   const [movida] = analizarRecomendaciones({ renglones, compromisos: [], borrador: borrador(), parametros, reubicaciones }).recomendaciones;
-  assert.equal(movida.revision, "SIN_TECHO");
-  assert.equal(movida.aprobable, true);
-  assert.equal(movida.sugerido, 0);
-  const [confirmada] = analizarRecomendaciones({ renglones, compromisos: [], borrador: borrador(), parametros, reubicaciones, confirmadas: { [renglones[0].codigo]: true } }).recomendaciones;
-  assert.equal(confirmada.sugerido, 100);
-  assert.ok(confirmada.techos.includes("11-001-01|programa|11"));
+  assert.equal(movida.revision, null);
+  assert.equal(movida.sugerido, 100);
+  assert.ok(movida.techos.includes("11-001-01|programa|11"));
 });
 
 test("niveles con el mismo fragmento en programas distintos no se confunden (datos reales: «02», «03»)", () => {
