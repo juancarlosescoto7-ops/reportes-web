@@ -26,8 +26,8 @@ const ordenar = (a: { codigo: string }, b: { codigo: string }) => a.codigo.local
 // Los montos se suman en centavos para no arrastrar errores de coma flotante.
 const sumar = (valores: (number | null)[]) => valores.some((valor) => valor === null) ? null : valores.reduce<number>((total, valor) => total + Math.round(valor! * 100), 0) / 100;
 const sumarNodos = (nodos: NodoPresentacion[]) => sumar(nodos.map((nodo) => nodo.monto));
-const esRelleno = (nombre: string) => /^sin(?:[.…]+|\s+(?:programa|sub\s*programa|proyecto|actividad|obra))?$/i.test(nombre.trim());
-const nombreClaro = (nombre: string) => nombre.trim().replace(/^proyecto\s*[-–:]\s*/i, "");
+export const esRelleno = (nombre: string) => /^sin(?:[.…]+|\s+(?:programa|sub\s*programa|proyecto|actividad|obra))?$/i.test(nombre.trim());
+export const nombreClaro = (nombre: string) => nombre.trim().replace(/^proyecto\s*[-–:]\s*/i, "");
 
 // Tipos de ingreso según el prefijo del rubro SAFT. Gana el prefijo más largo.
 const TIPOS_INGRESO: [prefijo: string, nombre: string][] = [

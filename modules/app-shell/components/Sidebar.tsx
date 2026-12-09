@@ -18,6 +18,7 @@ import {
   NotebookPen,
   Presentation,
   ShieldCheck,
+  Store,
   WalletCards,
   type LucideIcon,
 } from "lucide-react";
@@ -38,6 +39,11 @@ import {
   ATAJOS_NAVEGACION,
   formatoAtajo,
 } from "@/modules/app-shell/config/atajos";
+import {
+  PERMISO_EMITIR_PERMISOS_OPERACION,
+  ROLES_CON_ACCESO_PERMISOS_OPERACION,
+  RUTA_PERMISOS_OPERACION,
+} from "@/modules/permisos-operacion/domain/permisos-operacion";
 
 const menu: {
   category: string;
@@ -181,6 +187,19 @@ const menu: {
         permisoCodigo: PERMISO_ARQUEOS,
         rolesCodigo: ROLES_CON_ACCESO_ARQUEOS,
         icon: FileSpreadsheet,
+      },
+    ],
+  },
+  {
+    category: "Tributación",
+    items: [
+      {
+        name: "Permisos de operación",
+        path: RUTA_PERMISOS_OPERACION,
+        atajoId: "permisos-operacion",
+        permisoCodigo: PERMISO_EMITIR_PERMISOS_OPERACION,
+        rolesCodigo: ROLES_CON_ACCESO_PERMISOS_OPERACION,
+        icon: Store,
       },
     ],
   },

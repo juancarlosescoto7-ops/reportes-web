@@ -27,8 +27,12 @@ const PresentacionBorrador = dynamic(() => import("./PresentacionBorrador"), {
   loading: () => <div className="p-6 text-sm text-slate-400">Preparando presentación…</div>,
 });
 
+const DocumentosBorrador = dynamic(() => import("./DocumentosBorrador"), {
+  loading: () => <div className="p-6 text-sm text-slate-400">Preparando documentos…</div>,
+});
+
 type Props = { anio: number; ejercicioBase: number };
-type Area = "gastos" | "ingresos" | "presentacion";
+type Area = "gastos" | "ingresos" | "presentacion" | "documentos";
 
 const EMPTY: RespuestaBorrador = {
   borrador: null,
@@ -117,6 +121,7 @@ export default function BorradorPresupuestoExplorer({ anio, ejercicioBase }: Pro
           <AreaButton active={area === "gastos"} onClick={() => setArea("gastos")} label="Gastos" />
           <AreaButton active={area === "ingresos"} onClick={() => setArea("ingresos")} label="Ingresos" />
           <button data-shortcut="355" type="button" aria-pressed={area === "presentacion"} onClick={() => setArea("presentacion")} className={claseArea(area === "presentacion")}>Presentación</button>
+          <button data-shortcut="501" type="button" aria-pressed={area === "documentos"} onClick={() => setArea("documentos")} title="Informe impreso y texto para el acta" className={claseArea(area === "documentos")}>Documentos</button>
         </nav>
         <div className="flex justify-end sm:w-56">
           <button data-shortcut="219" type="button" onClick={() => void load()} className="grid h-8 w-8 place-items-center rounded-full text-slate-300 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600" title="Recargar borrador" aria-label="Recargar borrador">
@@ -131,8 +136,10 @@ export default function BorradorPresupuestoExplorer({ anio, ejercicioBase }: Pro
           <BorradorGastosWorkspace data={data} onChanged={load} />
         ) : area === "ingresos" ? (
           <BorradorIngresosWorkspace data={data} onChanged={load} />
-        ) : (
+        ) : area === "presentacion" ? (
           <PresentacionBorrador data={data} />
+        ) : (
+          <DocumentosBorrador data={data} />
         )}
       </div>
     </div>

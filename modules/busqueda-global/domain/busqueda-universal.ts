@@ -445,6 +445,18 @@ const CATALOGO_NAVEGACION: EntradaCatalogoNavegacion[] = [
     terminos: ["borrador", "formulacion", "presupuesto 2027", "anteproyecto", "presentar presupuesto"],
     permisoCodigo: "VER_PRESUPUESTO",
   },
+  {
+    id: "permisos-operacion",
+    categoria: "modulo",
+    titulo: "Permisos de operación",
+    subtitulo: "Tributación: emisión de permisos de negocio",
+    descripcion:
+      "Registra, imprime sobre el formato preimpreso y anula permisos de operación con correlativo y código QR de verificación.",
+    href: "/tributacion/permisos-operacion",
+    terminos: ["permiso de operacion", "negocio", "tributacion", "licencia", "establecimiento", "qr", "rtn", "rtm"],
+    permisoCodigo: "EMITIR_PERMISOS_OPERACION",
+    rolesCodigo: ["TRIBUTACION", "ADMIN"],
+  },
 ];
 
 export function construirIndiceNavegacion(

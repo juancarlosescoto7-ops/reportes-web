@@ -8,6 +8,7 @@ export const ATAJOS_NAVEGACION: Record<string, string> = {
   "informes-auditoria": "iaud", "proyectos-construccion": "obr",
   "nuevo-egreso": "negr", "nueva-cxp": "ncxp", "nuevo-proyecto": "npro",
   "nuevo-beneficiario": "nben", "nuevo-arqueo": "narq", "cargar-pdf-orden": "carpdf",
+  "permisos-operacion": "pop",
 };
 
 export const ATAJOS_LOCALES = [
@@ -31,6 +32,7 @@ export const NOMBRES_MODULOS: Record<string, string> = {
   "informes-auditoria": "Informes de auditoría",
   "busqueda-global": "Buscador universal", general: "Controles generales",
   autenticacion: "Sesión de usuario",
+  "permisos-operacion": "Permisos de operación",
 };
 
 export function formatoAtajo(teclas: string) {

@@ -39,7 +39,11 @@ export default function RootLayout({
     );
   }
 
-  if (esLogin || pathname === "/presentacion") {
+  if (
+    esLogin ||
+    pathname === "/presentacion" ||
+    pathname.startsWith("/verificar-permiso/")
+  ) {
     return (
       <html lang="es">
         <body

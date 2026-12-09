@@ -19,6 +19,7 @@ const MODULOS_ACCESO: Record<string, string[]> = {
   "informes-auditoria": ["informes-auditoria"],
   dashboard: ["inicio"], documentos: ["proyectos", "compromisos", "ordenes-pago-documentos"],
   beneficiarios: ["egresos", "compromisos"],
+  "permisos-operacion": ["permisos-operacion"],
 };
 const CREACIONES: Record<string, string[]> = {
   "nuevo-egreso": ["160", "167"], "nueva-cxp": ["048", "057", "062"],

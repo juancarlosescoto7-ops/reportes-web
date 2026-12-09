@@ -3010,5 +3010,152 @@
     "modulo": "presupuesto",
     "archivo": "modules/presupuesto/components/DistribucionFondos.tsx",
     "atajo": "desconprodis"
+  },
+  {
+    "codigo": "501",
+    "titulo": "Informe impreso y texto para el acta",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/BorradorPresupuestoExplorer.tsx",
+    "atajo": "infimptexact"
+  },
+  {
+    "codigo": "502",
+    "titulo": "Formato",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DocumentosBorrador.tsx",
+    "atajo": "for"
+  },
+  {
+    "codigo": "503",
+    "titulo": "Descargar el acta para Word",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DocumentosBorrador.tsx",
+    "atajo": "desactwor"
+  },
+  {
+    "codigo": "504",
+    "titulo": "Imprimir / guardar como PDF",
+    "modulo": "presupuesto",
+    "archivo": "modules/presupuesto/components/DocumentosBorrador.tsx",
+    "atajo": "guacompdf"
+  },
+  {
+    "codigo": "505",
+    "titulo": "Cerrar configuración",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/ConfiguracionPermisos.tsx",
+    "atajo": "cerconper"
+  },
+  {
+    "codigo": "506",
+    "titulo": "Imprimir hoja de prueba",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/ConfiguracionPermisos.tsx",
+    "atajo": "imphojpru"
+  },
+  {
+    "codigo": "507",
+    "titulo": "Cancelar",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/ConfiguracionPermisos.tsx",
+    "atajo": "canper"
+  },
+  {
+    "codigo": "508",
+    "titulo": "Guardando… / Guardar configuración",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/ConfiguracionPermisos.tsx",
+    "atajo": "guaconper"
+  },
+  {
+    "codigo": "509",
+    "titulo": "Cerrar formulario",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/FormularioPermiso.tsx",
+    "atajo": "cerforper"
+  },
+  {
+    "codigo": "510",
+    "titulo": "Cancelar",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/FormularioPermiso.tsx",
+    "atajo": "canper2"
+  },
+  {
+    "codigo": "511",
+    "titulo": "Solo guardar",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/FormularioPermiso.tsx",
+    "atajo": "solgua"
+  },
+  {
+    "codigo": "512",
+    "titulo": "Guardando… / Emitir e imprimir / Guardar corrección",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/FormularioPermiso.tsx",
+    "atajo": "guacorper"
+  },
+  {
+    "codigo": "513",
+    "titulo": "Actualizar",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "actper"
+  },
+  {
+    "codigo": "514",
+    "titulo": "Configuración",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "conper"
+  },
+  {
+    "codigo": "515",
+    "titulo": "Nuevo permiso",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "nueper"
+  },
+  {
+    "codigo": "516",
+    "titulo": "Imprimir sobre el formato preimpreso",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "impsobforpre"
+  },
+  {
+    "codigo": "517",
+    "titulo": "Vista previa del permiso",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "vispreper"
+  },
+  {
+    "codigo": "518",
+    "titulo": "Corregir el permiso",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "corper"
+  },
+  {
+    "codigo": "519",
+    "titulo": "Anular el permiso",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "anuper"
+  },
+  {
+    "codigo": "520",
+    "titulo": "Cancelar",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "canper3"
+  },
+  {
+    "codigo": "521",
+    "titulo": "Anulando… / Anular permiso",
+    "modulo": "permisos-operacion",
+    "archivo": "modules/permisos-operacion/components/PermisosOperacion.tsx",
+    "atajo": "anuperper"
   }
 ]
