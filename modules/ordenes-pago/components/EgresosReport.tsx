@@ -88,21 +88,30 @@ function formatMoney(value: number) {
   });
 }
 
+function esPendienteRegistro(order: Orden) {
+  return order.pendiente_registro === true;
+}
+
 function isOrdenNoCompleta(order: Orden) {
   return Math.abs(order.diferencia) > EPSILON;
 }
 
 function puedeEditarEjecucion(order: Orden) {
-  return obtenerOrdenPagoId(order) !== null;
+  return !esPendienteRegistro(order) && obtenerOrdenPagoId(order) !== null;
 }
 
 function getEstadoTexto(order: Orden) {
+  if (esPendienteRegistro(order)) return "Falta registrar";
   if (order.diferencia > EPSILON) return "Pendiente";
   if (order.diferencia < -EPSILON) return "Sobreejecución";
   return "Conciliada";
 }
 
 function getEstadoClass(order: Orden) {
+  if (esPendienteRegistro(order)) {
+    return "border-violet-600 text-violet-800 bg-violet-100 font-semibold";
+  }
+
   if (order.diferencia > EPSILON) {
     return "border-amber-500 text-amber-700 bg-amber-50/60";
   }
@@ -115,6 +124,7 @@ function getEstadoClass(order: Orden) {
 }
 
 function getRowAccent(order: Orden) {
+  if (esPendienteRegistro(order)) return "border-l-violet-600";
   if (order.diferencia > EPSILON) return "border-l-amber-500";
   if (order.diferencia < -EPSILON) return "border-l-rose-500";
   return "border-l-transparent";
@@ -2299,15 +2309,54 @@ export default function OrdenesReport({
     return resumenDocumentalPorOrden.get(noOrden) ?? null;
   }
 
+  // Aviso global: no depende de filtros de fecha ni de búsqueda.
+  const ordenesFaltaRegistrar = useMemo(() => {
+    return data
+      .filter(esPendienteRegistro)
+      .sort((a, b) => compararNumeroOrden(a.no_orden, b.no_orden));
+  }, [data]);
+
+  const ordenesPendientesRegistro = useMemo(() => {
+    return filtered.filter(esPendienteRegistro);
+  }, [filtered]);
+
   const ordenesPendientes = useMemo(() => {
     return filtered
-      .filter(isOrdenNoCompleta)
+      .filter((order) => !esPendienteRegistro(order) && isOrdenNoCompleta(order))
       .sort((a, b) => Math.abs(b.diferencia) - Math.abs(a.diferencia));
   }, [filtered]);
 
   const ordenesConciliadas = useMemo(() => {
-    return filtered.filter((order) => !isOrdenNoCompleta(order));
+    return filtered.filter(
+      (order) => !esPendienteRegistro(order) && !isOrdenNoCompleta(order)
+    );
   }, [filtered]);
+
+  function verOrdenesFaltaRegistrar() {
+    const primera = ordenesFaltaRegistrar[0];
+
+    if (!primera) return;
+
+    setModo("ordenes");
+    setFechaDesde("");
+    setFechaHasta("");
+    setSearch(
+      ordenesFaltaRegistrar.length === 1 ? String(primera.no_orden) : ""
+    );
+  }
+
+  const grupoFaltaRegistrar =
+    ordenesPendientesRegistro.length > 0
+      ? [
+          {
+            id: "falta-registrar",
+            titulo: "Falta registrar",
+            descripcion:
+              "Números de orden reservados cuyo pago todavía no se ha registrado en el sistema.",
+            items: ordenesPendientesRegistro,
+          },
+        ]
+      : [];
 
   const grupos = vistaOrdenes === "recientes" ? [
     {
@@ -2317,6 +2366,7 @@ export default function OrdenesReport({
       items: filtered,
     },
   ] : [
+      ...grupoFaltaRegistrar,
       {
         id: "pendientes",
         titulo: "Pendientes de conciliación",
@@ -2394,6 +2444,34 @@ export default function OrdenesReport({
               />
             </div>
           </div>
+
+          {ordenesFaltaRegistrar.length > 0 && (
+            <div
+              role="alert"
+              className="no-print flex flex-col gap-2 border-b border-violet-200 border-l-4 border-l-violet-600 bg-violet-50 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <p className="text-[12px] text-violet-900">
+                <span className="font-semibold">
+                  {ordenesFaltaRegistrar.length === 1
+                    ? `Falta registrar la orden de pago No. ${ordenesFaltaRegistrar[0].no_orden}.`
+                    : `Faltan registrar las órdenes de pago No. ${ordenesFaltaRegistrar
+                        .map((orden) => orden.no_orden)
+                        .join(", ")}.`}
+                </span>{" "}
+                {ordenesFaltaRegistrar.length === 1
+                  ? "El número está reservado; su pago todavía no se ha registrado."
+                  : "Los números están reservados; sus pagos todavía no se han registrado."}
+              </p>
+
+              <button
+                type="button"
+                onClick={verOrdenesFaltaRegistrar}
+                className="h-8 shrink-0 rounded-lg border border-violet-300 bg-white px-3 text-[11px] font-semibold text-violet-800 hover:bg-violet-100"
+              >
+                {ordenesFaltaRegistrar.length === 1 ? "Ver orden" : "Ver órdenes"}
+              </button>
+            </div>
+          )}
 
           {!sharedView && (
             <div className="no-print flex flex-col gap-3 bg-white/75 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -2963,18 +3041,25 @@ export default function OrdenesReport({
                               }
                             }}
                             title={
-                              editableEjecucion
+                              esPendienteRegistro(order)
+                                ? "Número reservado: falta registrar el pago de esta orden"
+                                : editableEjecucion
                                 ? "Asignar o cambiar ejecucion presupuestaria"
                                 : "Orden sin accion de ejecucion"
                             }
                             className={[
-                              "print-row group border-b border-l-2 border-b-slate-200 bg-white/70 transition-colors",
+                              "print-row group border-b border-b-slate-200 transition-colors",
+                              esPendienteRegistro(order)
+                                ? "border-l-4 bg-violet-50 text-violet-950"
+                                : "border-l-2 bg-white/70",
                               getRowAccent(order),
                               esOrdenReciente
                                 ? "border-l-emerald-600 bg-emerald-50/95 shadow-[inset_0_0_0_1px_rgba(16,185,129,0.35)] hover:bg-emerald-100/80"
                                 : "",
                               esOrdenReciente
                                 ? "cursor-pointer"
+                                : esPendienteRegistro(order)
+                                ? "cursor-default hover:bg-violet-100/80"
                                 : editableEjecucion
                                 ? "cursor-pointer hover:bg-[#f3fbf8]"
                                 : "cursor-default hover:bg-slate-50/95",

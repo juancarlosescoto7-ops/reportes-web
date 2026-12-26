@@ -33,7 +33,12 @@ export type Orden = {
   total_haber: number;
   total_ejecutado: number;
   diferencia: number;
+  /** Número reservado en egresos (tipo PENDIENTE): falta registrar el pago. */
+  pendiente_registro?: boolean;
 };
+
+/** Tipo de movimiento con que se reserva en egresos un número de orden sin registrar. */
+export const TIPO_MOVIMIENTO_PENDIENTE_REGISTRO = "PENDIENTE";
 
 type OrdenEgresoRow = {
   no_orden: string | number;
@@ -45,6 +50,7 @@ type OrdenEgresoRow = {
   id_beneficiario?: string | null;
   no_cheque?: string | null;
   haber?: string | number | null;
+  tipo_movimiento?: string | null;
   id?: string | number | null;
   codigo_presupuestario?: string;
   actividad_id?: string | number | null;
@@ -107,6 +113,14 @@ export async function obtenerOrdenesEstructuradas(): Promise<Orden[]> {
     // Un beneficiario puede tener varios cheques en la misma orden: se agrupa
     // por beneficiario + cheque para no fusionarlos en una sola fila.
     if (row.tipo_fila === "HABER") {
+      if (
+        String(row.tipo_movimiento ?? "").trim().toUpperCase() ===
+        TIPO_MOVIMIENTO_PENDIENTE_REGISTRO
+      ) {
+        orden.pendiente_registro = true;
+        continue;
+      }
+
       const noCheque = String(row.no_cheque ?? "").trim();
       let ben = orden.beneficiarios.find(
         (b) =>
